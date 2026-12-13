@@ -122,6 +122,8 @@ button:disabled{opacity:.45;cursor:default}
     <li>B: next band. H: halt. Space: home. Period: next idle settler. P: pause. Esc: cancel.</li>
     <li>Build only inside your borders. Forts and outposts claim land; forts also shoot.</li>
     <li>Allied nations let you build on their land.</li>
+    <li>Right-click a damaged building with settlers to repair it (costs wood).</li>
+    <li>Docks (7) go on the shoreline. Dock: F fishing boat, V caravel, G galleon. Ships near a dock are repaired.</li>
   </ul>
 </div>
 <div id="log"></div>
@@ -144,7 +146,7 @@ const T_WATER=0,T_BEACH=1,T_LAND=2,T_FOREST=3,T_HILL=4,T_MOUNT=5;
 const RES=['food','wood','stone','gold'];
 const RNAME={food:'Food',wood:'Wood',stone:'Stone',gold:'Gold'};
 const RCOL={food:'#e46a4f',wood:'#b07a45',stone:'#c4beb3',gold:'#f2c94c'};
-const GATHER={food:.9,wood:.7,stone:.45,gold:.45},FARM_RATE=.6,CARRY=10;
+const GATHER={food:.9,wood:.7,stone:.45,gold:.45,fish:.8},FARM_RATE=.6,CARRY=10;
 const CROWNS=[
   {name:'Castavia',color:0xc8372d,css:'#d4473c'},
   {name:'Albrenn',color:0x2f62c0,css:'#4a7fe0'},
@@ -164,20 +166,29 @@ const BLD={
   store:{name:'Storehouse',size:2,cost:{wood:80},time:16,hp:450,drop:true,key:'3',desc:'Drop-off for all goods'},
   barracks:{name:'Barracks',size:3,cost:{wood:150,stone:40},time:24,hp:800,key:'4',desc:'Trains bands of soldiers'},
   fort:{name:'Fort',size:4,cost:{wood:120,stone:180},time:40,hp:2000,pop:5,terr:44,key:'5',desc:'Claims land and fires on enemies',gun:{dmg:12,range:24,cd:2}},
-  tc:{name:'Outpost',size:3,cost:{wood:300,stone:120,gold:60},time:45,hp:1500,pop:10,terr:34,drop:true,key:'6',desc:'New town center: claims land, trains settlers',gun:{dmg:8,range:18,cd:2.4}},
+  tc:{name:'Outpost',size:3,cost:{wood:300,stone:120,gold:60},time:45,hp:1500,pop:15,terr:34,drop:true,key:'6',desc:'New town center: claims land, trains settlers',gun:{dmg:8,range:18,cd:2.4}},
+  dock:{name:'Dock',size:3,cost:{wood:150},time:20,hp:700,drop:true,key:'7',desc:'Launches fishing boats and warships. Ships nearby are repaired.'},
 };
 const UNITS={
   settler:{name:'Settler',hp:40,speed:4.6},
   pike:{name:'Pikeman',hp:95,atk:9,range:1.9,cd:1.2,speed:4.1,vsB:.6},
   arq:{name:'Arquebusier',hp:55,atk:15,range:15,cd:3,speed:4.3,vsB:.3},
   cannon:{name:'Cannon',hp:170,atk:24,range:28,cd:5.5,speed:2.3,vsB:3.4},
+  fisher:{name:'Fishing boat',hp:60,speed:6,naval:true},
+  caravel:{name:'Caravel',hp:320,atk:18,range:20,cd:4,speed:6.5,vsB:1.2,naval:true},
+  galleon:{name:'Galleon',hp:650,atk:20,range:22,cd:3.6,speed:5,vsB:1.4,naval:true,shots:2},
 };
 const BANDS={
   pike:{name:'Pikemen',n:8,cost:{food:160,wood:80},time:26,key:'z',cols:4,sp:1.3,about:'Melee. Hold the line and protect your musketeers.'},
   arq:{name:'Arquebusiers',n:6,cost:{food:120,gold:90},time:30,key:'x',cols:6,sp:1.4,about:'Ranged. Deadly volleys, but fragile up close.'},
   cannon:{name:'Cannon Battery',n:2,cost:{wood:150,gold:160},time:40,key:'c',cols:2,sp:3.4,needs:'fort',about:'Siege guns. Smash forts and walls from long range.'},
+  caravel:{name:'Caravel',n:1,cost:{wood:200,gold:80},time:35,key:'v',cols:1,sp:0,at:'dock',naval:true,about:'Fast warship. Hunts fishing boats and raids the coast.'},
+  galleon:{name:'Galleon',n:1,cost:{wood:350,gold:200},time:55,key:'g',cols:1,sp:0,at:'dock',naval:true,needs:'fort',about:'Heavy warship with two gun decks. Pounds coastal forts.'},
 };
-const SETTLER={cost:{food:50},time:10};
+const SINGLES={settler:{name:'Settler',cost:{food:50},time:10,at:'tc',key:'t'},fisher:{name:'Fishing boat',cost:{wood:60},time:14,at:'dock',key:'f'}},SETTLER=SINGLES.settler;
+const REPAIR_RATE=12,REPAIR_COST=.06;
+const trainInfo=k=>SINGLES[k]||BANDS[k];
+const bName=b=>b.kind==='tc'?'Town center':BLD[b.kind].name;
 const POP_MAX=150,TERR=30,PEACE=480,WIN_SHARE=.5;
 const ordinal=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
 
@@ -259,6 +270,8 @@ const HB_BG=new THREE.MeshBasicMaterial({color:0x111111,depthTest:false,transpar
 const PUFF_GEO=new THREE.IcosahedronGeometry(.5,0);PUFF_GEO.userData.keep=true;
 const BALL_GEO=new THREE.SphereGeometry(.14,6,4);BALL_GEO.userData.keep=true;
 const BALL_MAT=new THREE.MeshBasicMaterial({color:0x1e1e1e});
+const FISH_GEO=merge([[new THREE.CircleGeometry(1.5,10).rotateX(-Math.PI/2).translate(0,.12,0),0x2a6f8a],[new THREE.RingGeometry(1.2,1.4,16).rotateX(-Math.PI/2).translate(0,.2,0),0xe8f4f8],
+  [new THREE.SphereGeometry(.22,6,4).scale(1,.6,2.2).translate(.5,.28,.3),0x9cc1d6],[new THREE.SphereGeometry(.2,6,4).scale(1,.6,2.2).rotateY(1.2).translate(-.5,.26,-.4),0xa9cbe0],[new THREE.SphereGeometry(.18,6,4).scale(1,.6,2.2).rotateY(-.8).translate(.1,.27,-.9),0x8fb3c9]]);
 
 const waterGeo=new THREE.PlaneGeometry(2600,2600,100,100).rotateX(-Math.PI/2);
 const waterBase=waterGeo.attributes.position.array.slice();
@@ -321,7 +334,9 @@ function genMap(seed){
       for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){const ni=ci+di,nj=cj+dj;if(!inb(ni,nj))continue;const k=nj*N+ni;if(walk[k]&&comp[k]<0){comp[k]=cid;st.push(k)}}}
     if(n>bestN){bestN=n;best=cid}cid++}
   for(let s=0;s<N*N;s++)if(walk[s]&&comp[s]!==best)walk[s]=2;
-  return{seed,rand,HN,H,type,walk,moist,blocked:new Uint8Array(N*N),explored:new Uint8Array(N*N),nodesAt:new Map(),native:new Int8Array(N*N).fill(-1),exploredDirty:true};
+  const nav=new Uint8Array(N*N),deepCell=k=>{const i=k%N,j=k/N|0;return type[k]===T_WATER&&(H[j*VN+i]+H[j*VN+i+1]+H[(j+1)*VN+i]+H[(j+1)*VN+i+1])/4<-1};
+  {const st=[0];nav[0]=1;while(st.length){const c=st.pop(),ci=c%N,cj=c/N|0;for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){const ni=ci+di,nj=cj+dj;if(!inb(ni,nj))continue;const k=nj*N+ni;if(!nav[k]&&deepCell(k)){nav[k]=1;st.push(k)}}}}
+  return{seed,rand,HN,H,type,walk,nav,moist,blocked:new Uint8Array(N*N),explored:new Uint8Array(N*N),nodesAt:new Map(),native:new Int8Array(N*N).fill(-1),exploredDirty:true};
 }
 function footOK(i0,j0,s,margin=0,maxRange=2.6){
   for(let j=j0-margin;j<j0+s+margin;j++)for(let i=i0-margin;i<i0+s+margin;i++)if(!passable(i,j))return false;
@@ -412,6 +427,13 @@ function bldGeo(kind,owner){
     for(const sx of [-1,1])for(const sz of [-1,1]){L.push([G.box(2.4,2.1,2.4,0,0,0).rotateY(Math.PI/4).translate(sx*3.1,1.05,sz*3.1),STONE],[G.box(2.55,.22,2.55,0,0,0).rotateY(Math.PI/4).translate(sx*3.1,2.2,sz*3.1),STONE2],
       [new THREE.CylinderGeometry(.13,.17,1.2,6).rotateX(Math.PI/2).rotateY(Math.atan2(sx,sz)).translate(sx*3.6,2.45,sz*3.6),0x3a3a3a])}
     return merge(L)}
+  if(kind==='dock'){const L=[
+    [G.box(6,3,3.4,0,-1.2,-1.3),FOUND],[G.box(3.2,2,2.4,-1.2,1,-1.5),WOOD],[G.gable(3.6,1.2,2.8,-1.2,2,-1.5),roof],[G.box(1,1.4,.08,-1.2,.7,-.28),DOOR],
+    [G.box(2.6,.25,8,1.3,.45,1.4),0x9a7a50],[G.box(5.6,.25,1.6,0,.45,-.2),0x9a7a50],[G.box(.7,.7,.7,-2.4,.8,.2),0xa0703e],[G.cyl(.3,.3,.7,8,-1.6,.85,.3),0x8a5a2b],
+    [G.cyl(.12,.12,3.4,5,2.4,2.1,-.2),0x6b4a2b],[G.box(.12,.12,2.6,2.4,3.7,.9),0x6b4a2b],[G.cyl(.02,.02,1.4,3,2.4,3,2.1),0x333333],
+    ...flag(.2,.55,5.2,2.4,1)];
+    for(const z of [-1,1,3,5])for(const x of [.1,2.5])L.push([G.cyl(.14,.16,4,5,x,-1.5,z),0x4a3322]);
+    return merge(L)}
   if(kind==='farm'){const L=[[G.box(5.8,.6,5.8,0,-.22,0),0x6d5133]];
     for(let k=0;k<5;k++)L.push([G.box(4.8,.35,.55,0,.2,-2+k),0x86b34a]);
     for(const [x,z] of [[-2.8,-2.8],[2.8,-2.8],[-2.8,2.8],[2.8,2.8],[0,-2.8],[0,2.8],[-2.8,0],[2.8,0]])L.push([G.box(.15,.8,.15,x,.35,z),0x6b4a2b]);
@@ -423,6 +445,13 @@ function shipGeo(owner){const t=CROWNS[owner].color;return merge([
   [G.box(2.6,1.4,7,0,.1,0),0x6b4423],[G.box(2.3,1.1,1.8,0,1.2,-2.5),0x5a391d],[G.pyr(1.6,2,0,.1,3.9),0x6b4423],
   [G.cyl(.1,.13,7,5,0,4.2,.4),0x4a321c],[G.box(3.6,2.6,.08,0,4.6,.5),0xf0eadc],[G.box(.5,2.4,.1,0,4.6,.56),t],[G.box(3.2,.45,.1,0,4.9,.56),t],
   [G.cyl(.08,.1,4.5,5,0,2.8,-2.2),0x4a321c],[G.box(2,1.5,.08,0,3.6,-2.1),0xf0eadc]])}
+function galleonGeo(owner){const t=CROWNS[owner].color;const L=[
+  [G.box(3.4,1.9,10,0,.3,0),0x5e3a1c],[G.box(3.5,.25,10.1,0,1.1,0),0x3e2610],[G.box(3,1.6,2.6,0,1.9,-3.6),0x5a391d],[G.box(2.6,1.1,1.8,0,1.6,3.8),0x5a391d],[G.pyr(2.1,2.6,0,.4,5.9),0x5e3a1c],
+  [G.cyl(.14,.17,9,5,0,5.6,.6),0x4a321c],[G.box(4.6,3.2,.08,0,6.2,.7),0xf0eadc],[G.box(4,2.2,.08,0,9,.7),0xf0eadc],[G.box(.6,3,.1,0,6.2,.76),t],[G.box(4.2,.5,.1,0,6.6,.76),t],
+  [G.cyl(.11,.14,7,5,0,4.6,3.4),0x4a321c],[G.box(3.2,2.4,.08,0,5,3.5),0xf0eadc],[G.cyl(.1,.12,6,5,0,4.4,-3),0x4a321c],[G.box(2.4,2,.08,0,4.6,-2.9),0xf0eadc],
+  [G.cyl(.05,.05,1.6,4,0,10.8,.6),0x333333],[G.box(1.2,.7,.05,.6,11.2,.6),t]];
+  for(let z=-3;z<=3;z+=1.5)for(const sx of [-1,1])L.push([G.box(.1,.35,.45,sx*1.72,.7,z),0x222222]);
+  return merge(L)}
 const geoCache={};
 const SKIN=0xe9c4a0,STEEL=0xa9b1b7;
 function unitGeo(u){
@@ -439,6 +468,10 @@ function unitGeo(u){
     [new THREE.CylinderGeometry(.58,.58,.14,10).rotateZ(Math.PI/2).translate(.55,.58,.15),0x3d2a18],[new THREE.CylinderGeometry(.58,.58,.14,10).rotateZ(Math.PI/2).translate(-.55,.58,.15),0x3d2a18],
     [new THREE.CylinderGeometry(.16,.24,2.3,8).rotateX(Math.PI/2).translate(0,.98,.45),0xb08d57],[G.box(.3,.3,.3,0,.98,-.7),0xb08d57],
     [G.cyl(.26,.34,.9,6,.9,.45,-1.2),t],[G.sph(.2,.9,1.08,-1.2),SKIN],[G.cyl(.18,.22,.22,6,.9,1.3,-1.2),0x3a2a1a]]);
+  else if(u.kind==='caravel')g=shipGeo(u.owner);
+  else if(u.kind==='galleon')g=galleonGeo(u.owner);
+  else if(u.kind==='fisher')g=merge([[G.box(1.1,.55,3,0,.1,0),0x7a5230],[G.pyr(.78,.9,0,.1,1.85),0x7a5230],[G.box(.9,.12,2.6,0,.42,0),0xa07a4e],[G.cyl(.05,.06,2.6,4,0,1.6,.2),0x4a321c],
+    [G.box(.05,1.5,1.1,0,1.8,-.2),0xf0eadc],[G.box(.07,.3,1.12,0,2.25,-.2),t],[G.box(.8,.3,.7,0,.55,-1.1),0x6f8a5a],[G.cyl(.18,.22,.5,6,.2,.75,.7),t],[G.sph(.16,.2,1.1,.7),SKIN]]);
   else g=merge([[G.cyl(.28,.38,1,6,0,.5,0),S.villages[u.vil].n.tunic],[G.sph(.23,0,1.2,0),0x9c6b47],[G.cyl(.25,.25,.09,6,0,1.32,0),0x2b1d14],[G.box(.08,.4,.08,.12,1.55,-.1),0xe8e0d0]]);
   return geoCache[key]=g;
 }
@@ -484,7 +517,8 @@ function newGame(seed){
     const us=[];for(let k=0;k<6;k++)us.push(spawnUnit('pike',id,px+(k%3-1)*1.3,pz+(k/3|0)*1.3));
     makeBand(id,'pike',us);
     let r=s.lastR+14;const dx=Math.cos(s.a),dz=Math.sin(s.a);while(heightAt(dx*r,dz*r)>-2.5&&r<HALF+60)r+=3;
-    const ship=new THREE.Mesh(shipGeo(id),MAT);ship.position.set(dx*r,0,dz*r);ship.rotation.y=Math.atan2(dx,dz)+Math.PI/2;ship.castShadow=true;world.add(ship);S.ships.push(ship);
+    const sc=withPass(passW,()=>nearestPassable(...cellOf(dx*r,dz*r),dx*r,dz*r));
+    if(sc){const [sx,sz]=cellC(...sc);const sh=spawnUnit('caravel',id,sx,sz);sh.face=Math.atan2(dx,dz)+Math.PI/2;makeBand(id,'caravel',[sh])}
   });
   placeResources(rand);
   buildVillages();
@@ -499,7 +533,7 @@ function nodeOK(x,z,clear=9){
   return true;
 }
 function placeResources(rand){
-  const L={pine:[],broad:[],palm:[],rock:[],gold:[],berry:[]};
+  const L={pine:[],broad:[],palm:[],rock:[],gold:[],berry:[],fish:[]};
   const add=(list,x,z)=>{if(nodeOK(x,z,list===L.berry||list===L.gold||list===L.rock?7:9))list.push([x,z])};
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){
     const t=M.type[j*N+i],[x0,z0]=cellC(i,j),r=rand(),jx=()=>x0+(rand()-.5)*CELL*.8,jz=()=>z0+(rand()-.5)*CELL*.8;
@@ -512,23 +546,27 @@ function placeResources(rand){
     const i=rand()*N|0,j=rand()*N|0;if(M.walk[j*N+i]!==1)continue;const t=M.type[j*N+i];
     if(t!==T_HILL&&!(tries>3500&&t===T_LAND))continue;const [x,z]=cellC(i,j);if(Math.hypot(x,z)>HALF*.75)continue;
     for(let k=0;k<5;k++)add(L.gold,x+(rand()-.5)*7,z+(rand()-.5)*7);c++}
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i;if(!M.nav[k])continue;const h=M.H[j*VN+i];if(h>-1.4||h<-7)continue;if(rand()<.012)L.fish.push(cellC(i,j))}
+  for(const b of S.buildings){const c=[],rc=24,[ci,cj]=cellOf(b.x,b.z);
+    for(let dj=-rc;dj<=rc;dj++)for(let di=-rc;di<=rc;di++){const i=ci+di,j=cj+dj;if(!inb(i,j)||!M.nav[j*N+i]||M.H[j*VN+i]<-8)continue;c.push([...cellC(i,j),di*di+dj*dj])}
+    c.sort((a,q)=>a[2]-q[2]);let n=0;for(const [x,z] of c){if(n>=5)break;if(L.fish.some(q=>dist(q[0],q[1],x,z)<5))continue;L.fish.push([x,z]);n++}}
   for(const b of S.buildings){
     const ring=(list,n,r0,r1,a,spread)=>{let made=0;for(let k=0;k<n*8&&made<n;k++){const ang=a+(rand()-.5)*spread,r=r0+rand()*(r1-r0);const x=b.x+Math.cos(ang)*r,z=b.z+Math.sin(ang)*r;
       if(nodeOK(x,z,7)&&!list.some(q=>dist(q[0],q[1],x,z)<1.6)){list.push([x,z]);made++}}};
     const a=rand()*Math.PI*2;
     ring(L.berry,6,9,12,a,1);ring(L.broad,22,15,26,a+Math.PI,1.6);ring(L.rock,5,14,19,a+Math.PI/2,.6);ring(L.gold,4,16,21,a-Math.PI/2,.5);
   }
-  const mk=(list,geo,type,amount,tint,sMin,sMax)=>{
+  const mk=(list,geo,type,amount,tint,sMin,sMax,flat)=>{
     if(!list.length)return;const im=new THREE.InstancedMesh(geo,MAT,list.length),d=new THREE.Object3D(),c=new THREE.Color();
     im.userData.nodes=[];
-    list.forEach(([x,z],k)=>{d.position.set(x,heightAt(x,z)-.05,z);d.rotation.set(0,rand()*6.28,0);d.scale.setScalar(sMin+rand()*(sMax-sMin));d.updateMatrix();im.setMatrixAt(k,d.matrix);
+    list.forEach(([x,z],k)=>{d.position.set(x,flat?0:heightAt(x,z)-.05,z);d.rotation.set(0,rand()*6.28,0);d.scale.setScalar(sMin+rand()*(sMax-sMin));d.updateMatrix();im.setMatrixAt(k,d.matrix);
       c.setRGB(1,1,1).multiplyScalar(tint[0]+rand()*tint[1]);im.setColorAt(k,c);
       const n={id:NID++,type,x,z,amount,max:amount,im,idx:k};S.nodes.push(n);im.userData.nodes.push(n);
       const key=cellOf(x,z).join(',');if(!M.nodesAt.has(key))M.nodesAt.set(key,[]);M.nodesAt.get(key).push(n)});
     im.castShadow=true;world.add(im);
   };
   mk(L.pine,TREE_GEO[0],'wood',120,[.85,.3],.8,1.35);mk(L.broad,TREE_GEO[1],'wood',120,[.85,.3],.8,1.3);mk(L.palm,TREE_GEO[2],'wood',100,[.9,.2],.85,1.2);
-  mk(L.rock,ROCK_GEO,'stone',300,[.9,.2],.9,1.3);mk(L.gold,GOLD_GEO,'gold',300,[.95,.1],.8,1.1);mk(L.berry,BERRY_GEO,'food',150,[.9,.2],.9,1.15);
+  mk(L.rock,ROCK_GEO,'stone',300,[.9,.2],.9,1.3);mk(L.gold,GOLD_GEO,'gold',300,[.95,.1],.8,1.1);mk(L.berry,BERRY_GEO,'food',150,[.9,.2],.9,1.15);mk(L.fish,FISH_GEO,'fish',300,[.95,.1],.9,1.1,true);
 }
 function killNode(n){n.amount=0;n.im.setMatrixAt(n.idx,new THREE.Matrix4().makeScale(0,0,0));n.im.instanceMatrix.needsUpdate=true;
   const arr=M.nodesAt.get(cellOf(n.x,n.z).join(','));if(arr)arr.splice(arr.indexOf(n),1)}
@@ -545,9 +583,9 @@ function buildVillages(){
 }
 function spawnUnit(kind,owner,x,z,vil){
   const D=UNITS[kind]||{hp:30,speed:2};
-  const u={id:NID++,kind,owner,vil,x,z,face:Math.random()*6,path:[],task:null,carry:0,carryType:null,speed:D.speed,walk:0,wait:Math.random()*3,hp:D.hp,max:D.hp,cdT:0,hitT:-99,anim:0};
+  const u={id:NID++,kind,owner,vil,x,z,face:Math.random()*6,path:[],task:null,carry:0,carryType:null,speed:D.speed,walk:0,wait:Math.random()*3,hp:D.hp,max:D.hp,cdT:0,hitT:-99,anim:0,naval:!!D.naval};
   u.mesh=new THREE.Mesh(unitGeo(u),MAT);u.mesh.castShadow=true;u.mesh.userData.unit=u;
-  if(kind==='settler'){u.cm=new THREE.Mesh(CARRY_GEO,CARRY_MAT.wood);u.cm.position.set(0,.9,-.4);u.cm.visible=false;u.mesh.add(u.cm)}
+  if(kind==='settler'||kind==='fisher'){u.cm=new THREE.Mesh(CARRY_GEO,CARRY_MAT.wood);u.cm.position.set(0,kind==='fisher'?.6:.9,kind==='fisher'?.3:-.4);u.cm.visible=false;u.mesh.add(u.cm)}
   u.mesh.position.set(x,groundY(x,z),z);world.add(u.mesh);S.units.push(u);return u;
 }
 function makeBand(owner,kind,units){
@@ -560,13 +598,19 @@ function makeBuilding(kind,owner,i0,j0,built){
   const d=BLD[kind],s=d.size,x=(i0+s/2)*CELL-HALF,z=(j0+s/2)*CELL-HALF;
   let y=0;for(let j=j0;j<=j0+s;j++)for(let i=i0;i<=i0+s;i++)y+=M.H[j*VN+i]/((s+1)*(s+1));
   const b={id:NID++,kind,owner,i0,j0,size:s,x,z,y,half:s*CELL/2,built,progress:built?1:0,queue:[],qt:0,farmer:null,hp:d.hp,max:d.hp,cdT:0,hitT:-99};
+  if(kind==='dock'){b.rotY=dockRot(i0,j0);let ys=0,n=0;for(let j=j0;j<=j0+s;j++)for(let i=i0;i<=i0+s;i++){const h=M.H[j*VN+i];if(h>0){ys+=h;n++}}b.y=y=n?ys/n:.3}
+  b.coastal=navNear(x,z,18);
   b.mesh=new THREE.Mesh(bldGeo(kind,owner),MAT);b.mesh.geometry.userData.keep=false;b.mesh.position.set(x,Math.max(y,.2),z);b.mesh.castShadow=b.mesh.receiveShadow=true;b.mesh.userData.bld=b;
-  b.mesh.rotation.y=kind==='farm'?0:Math.round(Math.atan2(-x,-z)/(Math.PI/2))*(Math.PI/2);
+  b.mesh.rotation.y=kind==='farm'?0:kind==='dock'?b.rotY:Math.round(Math.atan2(-x,-z)/(Math.PI/2))*(Math.PI/2);
   if(kind!=='farm')for(let j=j0;j<j0+s;j++)for(let i=i0;i<i0+s;i++)M.blocked[j*N+i]=1;
   world.add(b.mesh);S.buildings.push(b);setBuildScale(b);
   if(built&&d.terr)S.terrDirty=true;
   M.exploredDirty=true;return b;
 }
+function dockRot(i0,j0){const s=3,x=(i0+s/2)*CELL-HALF,z=(j0+s/2)*CELL-HALF;let wx=0,wz=0;
+  for(let j=j0-1;j<=j0+s;j++)for(let i=i0-1;i<=i0+s;i++){if(!inb(i,j))continue;if(M.type[j*N+i]===T_WATER){const [cx,cz]=cellC(i,j);wx+=cx-x;wz+=cz-z}}
+  return Math.round(Math.atan2(wx,wz)/(Math.PI/2))*(Math.PI/2)}
+function navNear(x,z,r){const [ci,cj]=cellOf(x,z),rc=Math.ceil(r/CELL);for(let dj=-rc;dj<=rc;dj++)for(let di=-rc;di<=rc;di++){const i=ci+di,j=cj+dj;if(inb(i,j)&&M.nav[j*N+i]&&di*di+dj*dj<=rc*rc)return true}return false}
 function setBuildScale(b){b.mesh.scale.y=b.built?1:.12+.88*b.progress}
 
 // ================= territory =================
@@ -607,9 +651,18 @@ const afford=(p,c)=>Object.entries(c).every(([k,v])=>p.res[k]>=v);
 const pay=(p,c)=>{for(const [k,v] of Object.entries(c))p.res[k]-=v};
 const costTxt=c=>Object.entries(c).map(([k,v])=>`${v} ${k}`).join(', ');
 const capOf=p=>Math.min(POP_MAX,S.buildings.reduce((s,b)=>s+(b.owner===p.id&&b.built&&BLD[b.kind].pop||0),0));
-const queuedPop=b=>b.queue.reduce((s,k)=>s+(k==='settler'?1:BANDS[k].n),0);
+const queuedPop=b=>b.queue.reduce((s,k)=>s+(trainInfo(k).n||1),0);
 const popOf=p=>S.units.reduce((s,u)=>s+(u.owner===p.id),0)+S.buildings.reduce((s,b)=>s+(b.owner===p.id?queuedPop(b):0),0);
+function canPlaceDock(i0,j0,owner){let land=0,wat=0,nav=0;
+  for(let j=j0;j<j0+3;j++)for(let i=i0;i<i0+3;i++){if(!inb(i,j))return'blocked';const k=j*N+i;
+    if(M.walk[k]===1){if(M.blocked[k])return'blocked';if(!canBuildCell(k,owner))return'territory';const a=M.nodesAt.get(i+','+j);if(a&&a.length)return'blocked';land++}
+    else if(M.type[k]===T_WATER||M.type[k]===T_BEACH){if(M.blocked[k])return'blocked';wat++}else return'blocked'}
+  for(let j=j0-2;j<j0+5;j++)for(let i=i0-2;i<i0+5;i++)if(inb(i,j)&&M.nav[j*N+i])nav++;
+  if(land<2||wat<2)return'Docks must straddle the shoreline.';
+  if(nav<3)return'The water here is too shallow for ships.';
+  return''}
 function canPlace(kind,i0,j0,owner){
+  if(kind==='dock')return canPlaceDock(i0,j0,owner);
   const s=BLD[kind].size;if(!footOK(i0,j0,s,0))return'blocked';
   for(let j=j0;j<j0+s;j++)for(let i=i0;i<i0+s;i++){const a=M.nodesAt.get(i+','+j);if(a&&a.length)return'blocked'}
   const x=(i0+s/2)*CELL-HALF,z=(j0+s/2)*CELL-HALF;
@@ -622,7 +675,7 @@ function canPlace(kind,i0,j0,owner){
 function findNear(type,x,z,maxR){let best=null,bd=maxR*maxR;
   for(const n of S.nodes){if(n.type!==type||n.amount<=0)continue;const d=(n.x-x)**2+(n.z-z)**2;if(d<bd){bd=d;best=n}}return best}
 function nearestDrop(u){let best=null,bd=1e18;
-  for(const b of S.buildings){if(b.owner!==u.owner||!b.built||!BLD[b.kind].drop)continue;const d=(b.x-u.x)**2+(b.z-u.z)**2;if(d<bd){bd=d;best=b}}return best}
+  for(const b of S.buildings){if(b.owner!==u.owner||!b.built||!BLD[b.kind].drop||(u.naval&&b.kind!=='dock'))continue;const d=(b.x-u.x)**2+(b.z-u.z)**2;if(d<bd){bd=d;best=b}}return best}
 
 // ================= pathfinding =================
 const DIRS=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
@@ -630,14 +683,18 @@ const gS=new Float32Array(N*N),came=new Int32Array(N*N),seen=new Uint32Array(N*N
 const HI=[],HF=[];
 function hpush(id,f){let n=HI.length;HI.push(id);HF.push(f);while(n>0){const p=(n-1)>>1;if(HF[p]<=f)break;HI[n]=HI[p];HF[n]=HF[p];n=p}HI[n]=id;HF[n]=f}
 function hpop(){const top=HI[0],li=HI.pop(),lf=HF.pop(),len=HI.length;if(len){let n=0;for(;;){let c=2*n+1;if(c>=len)break;if(c+1<len&&HF[c+1]<HF[c])c++;if(HF[c]>=lf)break;HI[n]=HI[c];HF[n]=HF[c];n=c}HI[n]=li;HF[n]=lf}return top}
+let PASS=(i,j)=>passable(i,j);
+const passW=(i,j)=>inb(i,j)&&M.nav[j*N+i]===1;
+function withPass(fn,cb){const o=PASS;PASS=fn;try{return cb()}finally{PASS=o}}
+function findPath(fx,fz,tx,tz,naval){return naval?withPass(passW,()=>findPath0(fx,fz,tx,tz)):findPath0(fx,fz,tx,tz)}
 function astar(si,sj,ti,tj){
   gen++;HI.length=0;HF.length=0;const s=sj*N+si,t=tj*N+ti;
   const h=(i,j)=>{const dx=Math.abs(i-ti),dz=Math.abs(j-tj);return(Math.max(dx,dz)+.414*Math.min(dx,dz))*1.05};
   seen[s]=gen;gS[s]=0;came[s]=-1;hpush(s,h(si,sj));let it=0;
   while(HI.length){const cur=hpop();if(cur===t)break;if(closed[cur]===gen)continue;closed[cur]=gen;if(++it>90000)return null;
     const ci=cur%N,cj=cur/N|0;
-    for(const [dx,dz,c] of DIRS){const ni=ci+dx,nj=cj+dz;if(!passable(ni,nj))continue;
-      if(dx&&dz&&(!passable(ci+dx,cj)||!passable(ci,cj+dz)))continue;
+    for(const [dx,dz,c] of DIRS){const ni=ci+dx,nj=cj+dz;if(!PASS(ni,nj))continue;
+      if(dx&&dz&&(!PASS(ci+dx,cj)||!PASS(ci,cj+dz)))continue;
       const n=nj*N+ni;if(closed[n]===gen)continue;const g=gS[cur]+c;
       if(seen[n]!==gen||g<gS[n]){seen[n]=gen;gS[n]=g;came[n]=cur;hpush(n,g+h(ni,nj))}}}
   if(seen[t]!==gen)return null;
@@ -645,16 +702,16 @@ function astar(si,sj,ti,tj){
 }
 function nearestPassable(ti,tj,fx,fz){
   for(let r=1;r<=10;r++){let best=null,bd=1e18;
-    for(let dj=-r;dj<=r;dj++)for(let di=-r;di<=r;di++){if(Math.max(Math.abs(di),Math.abs(dj))!==r)continue;const i=ti+di,j=tj+dj;if(!passable(i,j))continue;
+    for(let dj=-r;dj<=r;dj++)for(let di=-r;di<=r;di++){if(Math.max(Math.abs(di),Math.abs(dj))!==r)continue;const i=ti+di,j=tj+dj;if(!PASS(i,j))continue;
       const [x,z]=cellC(i,j),d=(x-fx)**2+(z-fz)**2;if(d<bd){bd=d;best=[i,j]}}
     if(best)return best}
   return null;
 }
 function los(a,b){const dx=b[0]-a[0],dz=b[1]-a[1],n=Math.ceil(Math.hypot(dx,dz)/(CELL*.4));
-  for(let k=1;k<=n;k++){const [i,j]=cellOf(a[0]+dx*k/n,a[1]+dz*k/n);if(!passable(i,j))return false}return true}
-function findPath(fx,fz,tx,tz){
+  for(let k=1;k<=n;k++){const [i,j]=cellOf(a[0]+dx*k/n,a[1]+dz*k/n);if(!PASS(i,j))return false}return true}
+function findPath0(fx,fz,tx,tz){
   const [si,sj]=cellOf(fx,fz);let [ti,tj]=cellOf(tx,tz),exact=true;
-  if(!passable(ti,tj)){exact=false;const r=nearestPassable(ti,tj,fx,fz);if(!r)return null;[ti,tj]=r}
+  if(!PASS(ti,tj)){exact=false;const r=nearestPassable(ti,tj,fx,fz);if(!r)return null;[ti,tj]=r}
   if(si===ti&&sj===tj)return[exact?[tx,tz]:cellC(ti,tj)];
   if(exact&&los([fx,fz],[tx,tz]))return[[tx,tz]];
   const cells=astar(si,sj,ti,tj);if(!cells)return null;
@@ -664,12 +721,12 @@ function findPath(fx,fz,tx,tz){
     out.push(pts[far]);cur=pts[far];k=far}
   return out.length?out:[pts[pts.length-1]];
 }
-function goTo(u,x,z){u.path=findPath(u.x,u.z,x,z)||[]}
+function goTo(u,x,z){u.path=findPath(u.x,u.z,x,z,u.naval)||[]}
 function moveUnit(u,dt){
   if(!u.path.length)return false;
   const [tx,tz]=u.path[0],dx=tx-u.x,dz=tz-u.z,d=Math.hypot(dx,dz),st=u.speed*dt;
   if(d<=st){u.x=tx;u.z=tz;u.path.shift()}else{u.x+=dx/d*st;u.z+=dz/d*st}
-  if(d>.01)u.face=Math.atan2(dx,dz);u.walk+=dt;return true;
+  if(d>.01){const a=Math.atan2(dx,dz);if(u.naval){const df=Math.atan2(Math.sin(a-u.face),Math.cos(a-u.face));u.face+=df*Math.min(1,dt*2.5)}else u.face=a}u.walk+=dt;return true;
 }
 const edgeDist=(u,b)=>Math.hypot(Math.max(Math.abs(u.x-b.x)-b.half,0),Math.max(Math.abs(u.z-b.z)-b.half,0));
 const nodePt=(u,n)=>{const a=u.id*2.4;return[n.x+Math.cos(a)*1.15,n.z+Math.sin(a)*1.15]};
@@ -680,19 +737,28 @@ function setTask(u,task){
   u.task=task;u.path=[];
   if(!task)return;
   if(task.t==='gather'){task.ph='go';task.tries=0;goTo(u,...nodePt(u,task.n))}
-  else if(task.t==='build'){task.tries=0;goTo(u,task.b.x,task.b.z)}
+  else if(task.t==='build'||task.t==='repair'){task.tries=0;goTo(u,task.b.x,task.b.z)}
   else if(task.t==='farm'){task.b.farmer=u;task.ph='go';goTo(u,task.b.x+(Math.random()-.5)*3,task.b.z+(Math.random()-.5)*3)}
   else if(task.t==='move')goTo(u,task.x,task.z);
   else if(task.t==='drop')goTo(u,task.b.x,task.b.z);
 }
 function deposit(u){if(u.carry>0&&u.carryType)S.players[u.owner].res[u.carryType]+=Math.floor(u.carry+1e-6);u.carry=0}
 const alive=e=>e&&!e.dead;
+const reach=u=>u.naval?5:1.5;
 function updSettler(u,dt){
   const T=u.task;moveUnit(u,dt);
   if(u.cm){u.cm.visible=u.carry>=1;if(u.carryType)u.cm.material=CARRY_MAT[u.carryType]}
   if(!T)return;
   if(T.t==='move'){if(!u.path.length)u.task=null;return}
-  if(T.t==='drop'){if(!alive(T.b)){u.task=null;return}if(edgeDist(u,T.b)<1.5){deposit(u);u.task=null}else if(!u.path.length){if((T.tries=(T.tries||0)+1)>3)u.task=null;else goTo(u,T.b.x,T.b.z)}return}
+  if(T.t==='drop'){if(!alive(T.b)){u.task=null;return}if(edgeDist(u,T.b)<reach(u)){deposit(u);u.task=null}else if(!u.path.length){if((T.tries=(T.tries||0)+1)>3)u.task=null;else goTo(u,T.b.x,T.b.z)}return}
+  if(T.t==='repair'){const b=T.b;
+    if(!alive(b)||b.hp>=b.max){const r=T.resume;u.task=null;if(r&&r.n&&r.n.amount>0)setTask(u,{t:'gather',n:r.n});return}
+    if(edgeDist(u,b)<1.6){u.path=[];u.face=Math.atan2(b.x-u.x,b.z-u.z);u.work=(u.work||0)+dt;
+      const p=S.players[u.owner],amt=Math.min(REPAIR_RATE*dt,b.max-b.hp),cost=amt*REPAIR_COST;
+      if(p.res.wood<cost){if(u.owner===0&&S.time-(S.rwT||-99)>10){S.rwT=S.time;toast('Not enough wood to continue repairs.')}u.task=null;return}
+      p.res.wood-=cost;b.hp+=amt;if(b.hp>=b.max-.01){b.hp=b.max;if(u.owner===0&&S.time-(S.rdT||-99)>2){S.rdT=S.time;toast(`${bName(b)} repaired.`)}}}
+    else if(!u.path.length){if(++T.tries>4)u.task=null;else goTo(u,b.x,b.z)}
+    return}
   if(T.t==='build'){
     const b=T.b;if(!alive(b)){u.task=null;return}
     if(b.built){if(b.kind==='farm'&&!b.farmer)setTask(u,{t:'farm',b});else{const r=T.resume;u.task=null;if(r&&r.n&&r.n.amount>0)setTask(u,{t:'gather',n:r.n})}return}
@@ -706,7 +772,7 @@ function updSettler(u,dt){
     const b=T.b;if(!alive(b)){setTask(u,null);return}
     if(T.ph==='ret'){
       if(!alive(T.drop)){T.drop=nearestDrop(u);if(!T.drop){setTask(u,null);return}goTo(u,T.drop.x,T.drop.z)}
-      if(edgeDist(u,T.drop)<1.5){deposit(u);T.ph='go';T.drop=null;goTo(u,b.x+(Math.random()-.5)*3,b.z+(Math.random()-.5)*3)}
+      if(edgeDist(u,T.drop)<reach(u)){deposit(u);T.ph='go';T.drop=null;goTo(u,b.x+(Math.random()-.5)*3,b.z+(Math.random()-.5)*3)}
       else if(!u.path.length)goTo(u,T.drop.x,T.drop.z);
       return}
     if(T.ph==='go'){if(edgeDist(u,b)<.3&&!u.path.length)T.ph='work';else if(!u.path.length)goTo(u,b.x,b.z);return}
@@ -718,7 +784,7 @@ function updSettler(u,dt){
   if(T.t==='gather'){
     if(T.ph==='ret'){
       if(!alive(T.drop)){T.drop=nearestDrop(u);if(!T.drop){u.task=null;return}goTo(u,T.drop.x,T.drop.z)}
-      if(edgeDist(u,T.drop)<1.5){deposit(u);T.drop=null;
+      if(edgeDist(u,T.drop)<reach(u)){deposit(u);T.drop=null;
         if(T.n.amount<=0){const nn=findNear(T.n.type,u.x,u.z,30);if(!nn){u.task=null;return}T.n=nn}
         T.ph='go';T.tries=0;goTo(u,...nodePt(u,T.n))}
       else if(!u.path.length){if(++T.tries>5)u.task=null;else goTo(u,T.drop.x,T.drop.z)}
@@ -728,11 +794,11 @@ function updSettler(u,dt){
       T.n=nn;T.ph='go';T.tries=0;goTo(u,...nodePt(u,nn));return}
     const dn=dist(u.x,u.z,T.n.x,T.n.z);
     if(T.ph==='go'){
-      if(dn<1.9||(!u.path.length&&dn<CELL*2.3)){T.ph='work';u.path=[]}
+      if(dn<(u.naval?3.2:1.9)||(!u.path.length&&dn<CELL*(u.naval?3.5:2.3))){T.ph='work';u.path=[]}
       else if(!u.path.length){if(++T.tries>4){u.task=null;return}goTo(u,...nodePt(u,T.n))}
       return}
     u.face=Math.atan2(T.n.x-u.x,T.n.z-u.z);u.work=(u.work||0)+dt;
-    if(u.carryType!==T.n.type){u.carry=0;u.carryType=T.n.type}
+    const rk=T.n.type==='fish'?'food':T.n.type;if(u.carryType!==rk){u.carry=0;u.carryType=rk}
     const amt=Math.min(GATHER[T.n.type]*dt,T.n.amount,CARRY-u.carry);u.carry+=amt;T.n.amount-=amt;
     if(T.n.amount<=1e-6)killNode(T.n);
     if(u.carry>=CARRY-1e-6||T.n.amount<=0&&u.carry>=1){T.ph='ret';T.drop=nearestDrop(u);T.tries=0;if(T.drop)goTo(u,T.drop.x,T.drop.z)}
@@ -748,28 +814,30 @@ function bandCenter(b){let x=0,z=0;for(const u of b.units){x+=u.x;z+=u.z}return[
 function bandMove(b,x,z,ang){
   const D=BANDS[b.kind],[cx,cz]=bandCenter(b);if(ang==null)ang=Math.atan2(x-cx,z-cz);
   const fx=Math.sin(ang),fz=Math.cos(ang),rx=Math.cos(ang),rz=-Math.sin(ang);
-  const path=findPath(cx,cz,x,z)||[];
+  const path=findPath(cx,cz,x,z,D.naval)||[];
   b.order={t:'move'};
   b.units.forEach((u,k)=>{const r=Math.floor(k/D.cols),c=k%D.cols,lx=(c-(D.cols-1)/2)*D.sp,lz=-r*D.sp;
-    let sx=x+rx*lx+fx*lz,sz=z+rz*lx+fz*lz;const [si,sj]=cellOf(sx,sz);if(!passable(si,sj)){sx=x;sz=z}
+    let sx=x+rx*lx+fx*lz,sz=z+rz*lx+fz*lz;const [si,sj]=cellOf(sx,sz);if(!(D.naval?passW:passable)(si,sj)){sx=x;sz=z}
     u.tgt=null;u.leash=null;u.endFace=ang;
-    u.path=path.length>1?[...path.slice(0,-1),[sx,sz]]:(findPath(u.x,u.z,sx,sz)||[])});
+    u.path=path.length>1?[...path.slice(0,-1),[sx,sz]]:(findPath(u.x,u.z,sx,sz,u.naval)||[])});
 }
 function bandsMove(bs,x,z){
   if(!bs.length)return;let cx=0,cz=0,n=0;for(const b of bs)for(const u of b.units){cx+=u.x;cz+=u.z;n++}cx/=n;cz/=n;
   const ang=Math.atan2(x-cx,z-cz),rx=Math.cos(ang),rz=-Math.sin(ang);
-  bs.forEach((b,i)=>{const off=(i-(bs.length-1)/2)*(BANDS[b.kind].cols*BANDS[b.kind].sp+2.5);bandMove(b,x+rx*off,z+rz*off,ang)});
+  bs.forEach((b,i)=>{const off=(i-(bs.length-1)/2)*(BANDS[b.kind].naval?9:BANDS[b.kind].cols*BANDS[b.kind].sp+2.5);bandMove(b,x+rx*off,z+rz*off,ang)});
 }
 function bandAttack(b,t){b.order={t:'attack',target:t};for(const u of b.units){u.tgt=t;u.path=[];u.repT=0;u.leash=null}}
 function bandHalt(b){b.order=null;for(const u of b.units){u.tgt=null;u.path=[];u.leash=null}}
 function findEnemy(u,r){
-  let best=null,bd=r;
-  for(const e of S.units){if(e.owner<0||e.owner===u.owner||!S.players[e.owner].alive)continue;const d=dist(u.x,u.z,e.x,e.z)+(e.band?0:4);if(d<bd){bd=d;best=e}}
+  const D=UNITS[u.kind],melee=D.range<3;let best=null,bd=r;
+  for(const e of S.units){if(e.owner<0||e.owner===u.owner||!S.players[e.owner].alive)continue;const d=dist(u.x,u.z,e.x,e.z)+(e.band?0:4);
+    if(!!e.naval!==!!u.naval&&(melee||d>D.range+1))continue;if(d<bd){bd=d;best=e}}
   if(best)return best;
-  for(const b of S.buildings){if(b.owner===u.owner)continue;const d=edgeDist(u,b);if(d<bd){bd=d;best=b}}
+  for(const b of S.buildings){if(b.owner===u.owner)continue;const d=edgeDist(u,b);if(u.naval&&d>D.range)continue;if(d<bd){bd=d;best=b}}
   return best;
 }
 const rangeTo=(u,t)=>isBld(t)?edgeDist(u,t):dist(u.x,u.z,t.x,t.z)-.4;
+const rangeFrom=(x,z,t)=>rangeTo({x,z},t);
 function updSoldier(u,dt){
   const D=UNITS[u.kind],b=u.band;u.cdT-=dt;u.anim=Math.max(0,u.anim-dt);
   const moving=moveUnit(u,dt);
@@ -780,19 +848,24 @@ function updSoldier(u,dt){
     if(u.scanT<=0){u.scanT=.6+Math.random()*.4;const e=findEnemy(u,D.range+12);if(e){u.tgt=e;u.leash=[u.x,u.z]}}}
   if(!u.tgt){if(!moving&&u.endFace!=null)u.face=u.endFace;
     if(u.hp<u.max&&S.time-u.hitT>8){const [i,j]=cellOf(u.x,u.z);if(inb(i,j)&&own[j*N+i]===u.owner)u.hp=Math.min(u.max,u.hp+1.5*dt)}
+    if(u.naval&&u.hp<u.max&&S.buildings.some(b=>b.kind==='dock'&&b.owner===u.owner&&b.built&&dist(b.x,b.z,u.x,u.z)<16))u.hp=Math.min(u.max,u.hp+6*dt);
     return}
   const t=u.tgt,d=rangeTo(u,t);
-  if(d<=D.range){u.path=[];u.face=Math.atan2(t.x-u.x,t.z-u.z);if(u.cdT<=0){u.cdT=D.cd*(.9+Math.random()*.2);fire(u,t)}return}
-  if(!(ord&&ord.t==='attack')&&u.leash&&dist(u.x,u.z,u.leash[0],u.leash[1])>32){const l=u.leash;u.tgt=null;u.leash=null;u.path=findPath(u.x,u.z,l[0],l[1])||[];return}
+  if(d<=D.range){u.path=[];const a=Math.atan2(t.x-u.x,t.z-u.z);if(u.naval){let w=a+Math.PI/2;if(Math.cos(w-u.face)<0)w-=Math.PI;u.face+=Math.atan2(Math.sin(w-u.face),Math.cos(w-u.face))*Math.min(1,dt*2)}else u.face=a;if(u.cdT<=0){u.cdT=D.cd*(.9+Math.random()*.2);fire(u,t)}return}
+  if(!(ord&&ord.t==='attack')&&u.leash&&dist(u.x,u.z,u.leash[0],u.leash[1])>32){const l=u.leash;u.tgt=null;u.leash=null;u.path=findPath(u.x,u.z,l[0],l[1],u.naval)||[];return}
   u.repT=(u.repT||0)-dt;
   const moved=u.tgtLast?dist(t.x,t.z,u.tgtLast[0],u.tgtLast[1]):99;
   if(!u.path.length||(u.repT<=0&&moved>3)){u.repT=1+Math.random()*.6;u.tgtLast=[t.x,t.z];
-    u.path=findPath(u.x,u.z,t.x,t.z)||[];if(!u.path.length){u.tgt=null;u.leash=null}}
+    u.path=findPath(u.x,u.z,t.x,t.z,u.naval)||[];const end=u.path[u.path.length-1];
+    if(!end||rangeFrom(end[0],end[1],t)>D.range+1.5){u.path=[];if(u.naval&&isBld(t))t.coastal=false;if(b.order&&b.order.target===t)b.order=null;u.tgt=null;u.leash=null}}
 }
 function fire(u,t){
   const D=UNITS[u.kind],dmg=D.atk*(isBld(t)?D.vsB:1);u.anim=.35;
   const fx=Math.sin(u.face),fz=Math.cos(u.face),y=u.mesh.position.y;
   if(u.kind==='pike')damage(t,dmg,u.owner);
+  else if(u.naval){const a=Math.atan2(t.x-u.x,t.z-u.z),sx=Math.sin(a),sz=Math.cos(a),ax=Math.sin(u.face),az=Math.cos(u.face);
+    for(let k=0;k<(D.shots||1);k++){const o=(k-((D.shots||1)-1)/2)*2.2,px=u.x+sx*1.9+ax*o,pz=u.z+sz*1.9+az*o;
+      puff(px,.9,pz,0xffd27a,.9,.15);puff(px,1,pz,0xd5d5d5,2,1.6);shoot(px,.9,pz,t,dmg/(D.shots||1)*(D.shots||1)/(D.shots||1),40,.08,1.1,u.owner,true)}}
   else if(u.kind==='arq'){puff(u.x+fx*1.2,y+1.15,u.z+fz*1.2,0xffe39a,.5,.12);puff(u.x+fx*1.3,y+1.2,u.z+fz*1.3,0xdedede,.9,1.1);shoot(u.x+fx*1.2,y+1.15,u.z+fz*1.2,t,dmg,90,0,.6,u.owner)}
   else{puff(u.x+fx*1.9,y+1,u.z+fz*1.9,0xffd27a,1,.15);puff(u.x+fx*2,y+1.1,u.z+fz*2,0xd5d5d5,2.2,1.8);shoot(u.x+fx*1.8,y+1,u.z+fz*1.8,t,dmg,36,.14,1.4,u.owner,true)}
 }
@@ -825,7 +898,7 @@ function killUnit(u){
   if(u.band){const b=u.band;b.units.splice(b.units.indexOf(u),1);
     if(b.units.length)b.units[0].mesh.add(b.flag);
     else{S.bands.splice(S.bands.indexOf(b),1);if(b.owner===0)toast(`The ${b.name} have fallen.`,'#ff5a4a')}}
-  unselect(u);removeHb(u);S.dying.push({m:u.mesh,t:0});
+  unselect(u);removeHb(u);S.dying.push({m:u.mesh,t:0,ship:u.naval});if(u.naval)for(let k=0;k<3;k++)puff(u.x+(Math.random()-.5)*3,.5,u.z+(Math.random()-.5)*3,0x6a625a,2.4,2);
 }
 function destroyBuilding(b,src){
   const i=S.buildings.indexOf(b);if(i<0)return;S.buildings.splice(i,1);b.dead=true;
@@ -845,9 +918,10 @@ function puff(x,y,z,color,size,life){
 
 // ================= production =================
 function trainAt(b,kind){
-  const p=S.players[b.owner],cost=kind==='settler'?SETTLER.cost:BANDS[kind].cost,n=kind==='settler'?1:BANDS[kind].n;
+  const p=S.players[b.owner],I=trainInfo(kind),cost=I.cost,n=I.n||1;
+  if((I.at||'barracks')!==b.kind)return'This building cannot train that.';
   if(b.queue.length>=5)return'Queue is full.';
-  if(kind==='cannon'&&!S.buildings.some(x=>x.owner===p.id&&x.kind==='fort'&&x.built))return'Cannon need a completed fort.';
+  if(I.needs==='fort'&&!S.buildings.some(x=>x.owner===p.id&&x.kind==='fort'&&x.built))return`A completed fort is required for the ${I.name.toLowerCase()}.`;
   if(popOf(p)+n>capOf(p))return'Not enough room. Build houses or forts to raise your population limit.';
   if(!afford(p,cost))return`Not enough resources (${costTxt(cost)}).`;
   pay(p,cost);b.queue.push(kind);return null;
@@ -856,14 +930,16 @@ function updBuilding(b,dt){
   updGun(b,dt);
   if(b.built&&b.hp<b.max*.5&&Math.random()<dt*2)puff(b.x+(Math.random()-.5)*b.half,b.mesh.position.y+3,b.z+(Math.random()-.5)*b.half,0x555049,1.4,2.2);
   if(!b.built||!b.queue.length)return;b.qt+=dt;
-  const kind=b.queue[0],time=kind==='settler'?SETTLER.time:BANDS[kind].time;
+  const kind=b.queue[0],time=trainInfo(kind).time;
   if(b.qt<time)return;b.qt=0;b.queue.shift();
-  const ex=b.x,ez=b.z+b.half+2;const [i,j]=nearestPassable(...cellOf(ex,ez),ex,ez+3)||cellOf(b.x,b.z);const [x,z]=cellC(i,j);
-  if(kind==='settler'){const u=spawnUnit('settler',b.owner,x,z);if(b.rally)setTask(u,{t:'move',x:b.rally[0],z:b.rally[1]});return}
+  let x,z;
+  if(b.kind==='dock'){const ex=b.x+Math.sin(b.rotY)*7,ez=b.z+Math.cos(b.rotY)*7,c=withPass(passW,()=>nearestPassable(...cellOf(ex,ez),ex,ez));if(!c)return;[x,z]=cellC(...c)}
+  else{const ex=b.x,ez=b.z+b.half+2;const [i,j]=nearestPassable(...cellOf(ex,ez),ex,ez+3)||cellOf(b.x,b.z);[x,z]=cellC(i,j)}
+  if(SINGLES[kind]){const u=spawnUnit(kind,b.owner,x,z);if(b.rally)setTask(u,{t:'move',x:b.rally[0],z:b.rally[1]});else if(kind==='fisher'&&b.owner===0){const n=findNear('fish',x,z,70);if(n)setTask(u,{t:'gather',n})}return}
   const D=BANDS[kind],us=[];for(let k=0;k<D.n;k++)us.push(spawnUnit(kind,b.owner,x+(k%3-1)*1.2,z+(k/3|0)*1.2));
   const band=makeBand(b.owner,kind,us);
-  if(b.owner===0)toast(`The ${band.name} are ready.`,CROWNS[0].css);
-  const r=b.rally||(S.players[b.owner].muster)||[x,z+8];bandMove(band,r[0],r[1]);
+  if(b.owner===0)toast(`The ${band.name} ${band.units.length>1?"are":"is"} ready.`,CROWNS[0].css);
+  const r=b.rally||(D.naval?[x+Math.sin(b.rotY)*8,z+Math.cos(b.rotY)*8]:S.players[b.owner].muster)||[x,z+8];bandMove(band,r[0],r[1]);
 }
 
 // ================= AI crowns =================
@@ -884,7 +960,8 @@ function aiTick(p){
   for(const tc of tcs)if(!tc.queue.length&&pop<cap&&set.length<44&&p.res.food>=50){pay(p,SETTLER.cost);tc.queue.push('settler');pop++}
   const pend=bs.some(b=>!b.built),cnt=k=>bs.filter(b=>b.kind===k).length;
   if(!pend&&set.length){
-    if(pop>=cap-4&&cap<POP_MAX)aiPlace(p,'house',around(home.x,home.z,8,24),my);
+    if(!tcs.length&&!bs.some(b=>b.kind==='tc'))aiPlace(p,'tc',around(home.x,home.z,6,30),my,4);
+    else if(pop>=cap-4&&cap<POP_MAX)aiPlace(p,'house',around(home.x,home.z,8,24),my);
     else if(set.length>=7&&cnt('farm')<Math.floor(set.length/5))aiPlace(p,'farm',around(home.x,home.z,9,24),my);
     else if(set.length>=10&&cnt('barracks')<1)aiPlace(p,'barracks',around(home.x,home.z,10,22),my,2);
     else if(set.length>=12&&cnt('store')<1){const n=findNear('wood',home.x,home.z,60);if(n)aiPlace(p,'store',around(n.x,n.z,3,9),my)}
@@ -894,6 +971,11 @@ function aiTick(p){
     else if(set.length>=24&&cnt('tc')<3)aiPlace(p,'tc',around(home.x,home.z,40,70),my,3);
   }
   for(const b of bs)if(b.kind==='farm'&&b.built&&!b.farmer){const u=set.find(u=>!u.task);if(u)setTask(u,{t:'farm',b})}
+  for(const b of bs){if(!b.built||b.hp>=b.max*.92||p.res.wood<40)continue;if(S.units.some(e=>e.band&&e.owner!==p.id&&e.owner>=0&&dist(e.x,e.z,b.x,b.z)<28))continue;
+    if(set.filter(u=>u.task&&u.task.t==='repair'&&u.task.b===b).length>=2)continue;
+    const u=set.filter(u=>!(u.task&&(u.task.t==='build'||u.task.t==='repair'||u.task.t==='farm'))).sort((a,c)=>dist(a.x,a.z,b.x,b.z)-dist(c.x,c.z,b.x,b.z))[0];
+    if(u)setTask(u,{t:'repair',b,resume:u.task&&u.task.t==='gather'?u.task:null});break}
+  aiNaval(p,bs,set,my);
   const want={food:.36,wood:.3,gold:.15,stone:.19},have={food:0,wood:0,gold:0,stone:0};
   for(const u of set){if(u.task&&u.task.t==='gather')have[u.task.n.type]++;else if(u.task&&u.task.t==='farm')have.food++}
   for(const u of set){if(u.task)continue;
@@ -901,9 +983,30 @@ function aiTick(p){
     const n=findNear(best,u.x,u.z,80)||findNear('wood',u.x,u.z,140);if(n){setTask(u,{t:'gather',n});have[n.type]++}}
   aiMilitary(p,bs);
 }
+function coastCells(owner){const out=[];for(let j=2;j<N-2;j++)for(let i=2;i<N-2;i++){const k=j*N+i;if(own[k]!==owner||M.walk[k]!==1||M.blocked[k])continue;
+  let nv=false;for(let dj=-2;dj<=2&&!nv;dj++)for(let di=-2;di<=2;di++)if(M.nav[(j+dj)*N+i+di]){nv=true;break}if(nv)out.push(k)}return out}
+function aiNaval(p,bs,set,my){
+  const docks=bs.filter(b=>b.kind==='dock');
+  if(!docks.length){
+    if(set.length>=12&&!bs.some(b=>!b.built)&&afford(p,BLD.dock.cost)&&S.time-(p.dockT||-99)>15){p.dockT=S.time;const c=coastCells(p.id);
+      if(c.length)aiPlace(p,'dock',()=>{const k=c[Math.random()*c.length|0];return cellC(k%N,k/N|0)},my,2)}
+    return}
+  const dock=docks.find(b=>b.built);if(!dock)return;
+  const fishers=my.filter(u=>u.kind==='fisher'),ships=S.bands.filter(b=>b.owner===p.id&&BANDS[b.kind].naval);
+  if(!dock.queue.length&&popOf(p)<capOf(p)){
+    if(fishers.length<4&&findNear('fish',dock.x,dock.z,90))trainAt(dock,'fisher');
+    else if(S.time>300&&ships.length<Math.min(5,1+Math.floor(S.time/300)))trainAt(dock,bs.some(b=>b.kind==='fort'&&b.built)&&Math.random()<.4?'galleon':'caravel')}
+  for(const u of fishers)if(!u.task){const n=findNear('fish',u.x,u.z,120);if(n)setTask(u,{t:'gather',n})}
+  if(S.time<PEACE)return;
+  const idle=ships.filter(sb=>!(sb.order&&sb.order.t==='attack')&&!sb.units.some(u=>u.tgt));if(!idle.length||ships.length<Math.min(3,1+Math.floor(S.time/400)))return;
+  const sh=idle[0].units[0];let tg=null,td=1e9;
+  for(const e of S.units)if(e.naval&&e.owner>=0&&e.owner!==p.id&&S.players[e.owner].alive){const d=dist(e.x,e.z,sh.x,sh.z)*(e.kind==='fisher'?1.4:1);if(d<td){td=d;tg=e}}
+  for(const b of S.buildings)if(b.coastal&&b.built&&b.owner!==p.id&&S.players[b.owner].alive){const d=dist(b.x,b.z,sh.x,sh.z)*1.3;if(d<td){td=d;tg=b}}
+  if(tg)for(const sb of idle)bandAttack(sb,tg)
+}
 function aiMilitary(p,bs){
-  const bands=S.bands.filter(b=>b.owner===p.id);
-  const queued=bs.reduce((s,b)=>s+b.queue.filter(k=>k!=='settler').length,0);
+  const bands=S.bands.filter(b=>b.owner===p.id&&!BANDS[b.kind].naval);
+  const queued=bs.reduce((s,b)=>s+(b.kind==='barracks'?b.queue.length:0),0);
   const hasFort=bs.some(b=>b.kind==='fort'&&b.built);
   for(const br of bs)if(br.kind==='barracks'&&br.built&&!br.queue.length){
     const nB=bands.length+queued;
@@ -938,7 +1041,7 @@ function aiDiplomacy(p){
 const SEASONS=['Spring','Summer','Autumn','Winter'];
 function sim(dt){
   S.time+=dt;
-  for(const u of S.units.slice()){if(u.dead)continue;if(u.kind==='settler')updSettler(u,dt);else if(u.kind==='native')updNative(u,dt);else updSoldier(u,dt)}
+  for(const u of S.units.slice()){if(u.dead)continue;if(u.kind==='settler'||u.kind==='fisher')updSettler(u,dt);else if(u.kind==='native')updNative(u,dt);else updSoldier(u,dt)}
   for(const b of S.bands)if(b.order&&b.order.t==='move'&&b.units.every(u=>!u.path.length))b.order=null;
   for(const b of S.buildings.slice())if(!b.dead)updBuilding(b,dt);
   updProj(dt);
@@ -970,7 +1073,7 @@ function endGame(won,text){
 function explore(){
   const reveal=(x,z,r)=>{const [ci,cj]=cellOf(x,z),rc=Math.ceil(r/CELL);
     for(let dj=-rc;dj<=rc;dj++)for(let di=-rc;di<=rc;di++){const i=ci+di,j=cj+dj;if(!inb(i,j)||di*di+dj*dj>rc*rc)continue;const k=j*N+i;if(!M.explored[k]){M.explored[k]=1;M.exploredDirty=true}}};
-  for(const u of S.units)if(u.owner===0){reveal(u.x,u.z,u.band?22:18);
+  for(const u of S.units)if(u.owner===0){reveal(u.x,u.z,u.naval?28:u.band?22:18);
     for(const v of S.villages)if(!v.disc[0]&&dist(u.x,u.z,v.x,v.z)<36){v.disc[0]=true;toast(`You have made contact with the ${v.n.name}, the ${v.n.title}. Click their village to trade.`,v.n.css)}}
   for(const b of S.buildings)if(b.owner===0)reveal(b.x,b.z,BLD[b.kind].terr||22);
 }
@@ -1008,7 +1111,7 @@ function groundAt(sx,sy){
 function screenOf(x,y,z){V.set(x,y,z).project(camera);return{x:(V.x+1)/2*innerWidth,y:(1-V.y)/2*innerHeight,ok:V.z<1}}
 function pick(sx,sy){
   let best=null,bd=20*20;
-  for(const u of S.units){const s=screenOf(u.x,u.mesh.position.y+.8,u.z);if(!s.ok)continue;const d=(s.x-sx)**2+(s.y-sy)**2;if(d<bd){bd=d;best=u}}
+  for(const u of S.units){const s=screenOf(u.x,u.mesh.position.y+(u.naval?1.8:.8),u.z);if(!s.ok)continue;const d=(s.x-sx)**2+(s.y-sy)**2;if(d<bd){bd=d;best=u}}
   if(best)return{t:'unit',o:best};
   setRay(sx,sy);
   const objs=[...S.buildings.map(b=>b.mesh),...S.villages.map(v=>v.mesh),...world.children.filter(o=>o.isInstancedMesh)];
@@ -1031,10 +1134,11 @@ function addSel(e){if(S.sel.includes(e))return;S.sel.push(e);
   if(isBld(e)){r.scale.setScalar(e.half*1.25);r.position.y=.3;e.mesh.add(r)}
   else if(e.rel){r.scale.setScalar(11);r.position.y=.4;e.mesh.add(r)}
   else if(e.im){r.position.set(e.x,heightAt(e.x,e.z)+.1,e.z);r.scale.setScalar(1.7);world.add(r)}
-  else{if(e.kind==='cannon')r.scale.setScalar(1.6);r.position.y=.06;e.mesh.add(r)}
+  else{if(e.kind==='cannon')r.scale.setScalar(1.6);if(e.naval)r.scale.setScalar(e.kind==='galleon'?6:e.kind==='caravel'?4.5:2.6);r.position.y=e.naval?.25:.06;e.mesh.add(r)}
   e.ring=r;panelKey=''}
 function select(list,add){if(!add)clearSel();for(const e of list){if(e.band&&e.owner===0)for(const u of e.band.units)addSel(u);else addSel(e)}renderPanel();renderBands()}
 const mySettlers=()=>S.sel.filter(e=>e.kind==='settler'&&e.owner===0);
+const myFishers=()=>S.sel.filter(e=>e.kind==='fisher'&&e.owner===0);
 const selBands=()=>[...new Set(S.sel.filter(e=>e.band&&e.owner===0).map(e=>e.band))];
 
 function command(p){
@@ -1044,17 +1148,24 @@ function command(p){
     if(enemy){for(const b of bs)bandAttack(b,p.o);ping(p.o.x,p.o.z,0xff4030)}
     else if(p.g){bandsMove(bs,p.g.x,p.g.z);ping(p.g.x,p.g.z,0x9fe0ff)}
     did=true}
+  const fs=myFishers();
+  if(fs.length){
+    if(p.t==='node'&&p.o.type==='fish'){for(const u of fs)setTask(u,{t:'gather',n:p.o});ping(p.o.x,p.o.z,0xfff2a0)}
+    else if(p.t==='bld'&&p.o.owner===0&&p.o.kind==='dock'&&p.o.built)for(const u of fs)setTask(u,{t:'drop',b:p.o});
+    else if(p.g){fs.forEach((u,k)=>setTask(u,{t:'move',x:p.g.x+(k%3)*3,z:p.g.z+(k/3|0)*3}));if(!did&&!us.length)ping(p.g.x,p.g.z,0x9fe0ff)}
+    did=true}
   if(us.length){
-    if(p.t==='node'){for(const u of us)setTask(u,{t:'gather',n:p.o});ping(p.o.x,p.o.z,0xfff2a0)}
+    if(p.t==='node'&&p.o.type!=='fish'){for(const u of us)setTask(u,{t:'gather',n:p.o});ping(p.o.x,p.o.z,0xfff2a0)}
     else if(p.t==='bld'&&p.o.owner===0){const b=p.o;
       if(!b.built)for(const u of us){const r=u.task&&u.task.t==='gather'?u.task:null;setTask(u,{t:'build',b,resume:r})}
+      else if(b.hp<b.max-1)for(const u of us){const r=u.task&&u.task.t==='gather'?u.task:null;setTask(u,{t:'repair',b,resume:r})}
       else if(b.kind==='farm')setTask(us[0],{t:'farm',b});
       else if(BLD[b.kind].drop)for(const u of us)setTask(u,{t:'drop',b});
       ping(b.x,b.z,0xffffff)}
     else if(p.t==='vil'){for(const u of us)setTask(u,{t:'move',x:p.o.x+(Math.random()-.5)*4,z:p.o.z+12});ping(p.o.x,p.o.z,p.o.n.color)}
     else if(p.g){us.forEach((u,k)=>{const a=k*2.4,r=Math.sqrt(k)*1.3;setTask(u,{t:'move',x:p.g.x+Math.cos(a)*r,z:p.g.z+Math.sin(a)*r})});if(!did)ping(p.g.x,p.g.z,0x9fe0ff)}
     did=true}
-  if(!did&&p.g){const b=S.sel.find(e=>isBld(e)&&e.owner===0&&(e.kind==='barracks'||e.kind==='tc'));if(b){b.rally=[p.g.x,p.g.z];ping(p.g.x,p.g.z,0xffffff);toast('Rally point set.');did=true}}
+  if(!did&&p.g){const b=S.sel.find(e=>isBld(e)&&e.owner===0&&(e.kind==='barracks'||e.kind==='tc'||e.kind==='dock'));if(b){b.rally=[p.g.x,p.g.z];ping(p.g.x,p.g.z,0xffffff);toast('Rally point set.');did=true}}
   return did;
 }
 const pings=[];
@@ -1153,8 +1264,7 @@ addEventListener('keydown',e=>{
   if(k==='h')for(const b of selBands())bandHalt(b);
   if(mySettlers().length)for(const [kind,d] of Object.entries(BLD))if(d.key===k)startPlacing(kind);
   const sb=S.sel.find(e=>isBld(e)&&e.owner===0&&e.built);
-  if(sb&&sb.kind==='tc'&&k==='t'){const err=trainAt(sb,'settler');if(err)toast(err);panelKey=''}
-  if(sb&&sb.kind==='barracks')for(const [kind,d] of Object.entries(BANDS))if(d.key===k){const err=trainAt(sb,kind);if(err)toast(err);panelKey=''}
+  if(sb)for(const [kind,d] of Object.entries({...SINGLES,...BANDS}))if((d.at||'barracks')===sb.kind&&d.key===k){const err=trainAt(sb,kind);if(err)toast(err);panelKey=''}
 });
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 addEventListener('blur',()=>keys.clear());
@@ -1194,6 +1304,8 @@ function renderPanel(){
   }else if(e.kind==='settler'||e.kind==='native'||UNITS[e.kind]){
     if(e.kind==='native'){const v=S.villages[e.vil];h=`<h3>${esc(v.n.name)} villager</h3><p>${esc(v.n.title)}</p>`;key='n'+e.id}
     else if(e.owner!==0){h=`<h3>${esc(CROWNS[e.owner].name)} ${e.band?esc(e.band.name):'settler'}</h3><p>A rival ${e.band?'band':'colonist'}. Right-click it with your soldiers to attack.</p><p id="php"></p>`;key='r'+e.id}
+    else if(e.kind==='fisher'){key='f'+myFishers().length;const n=myFishers().length;
+      h=`<h3>${n===1?'Fishing boat':n+' fishing boats'}</h3><p id="ptask"></p><p>Right-click a fish shoal to fish. The catch is landed at your nearest dock.</p>`}
     else{const us=mySettlers();
       key='s'+us.length+'|'+Object.values(BLD).map(d=>afford(p0,d.cost)).join();
       h=`<h3>${us.length===1?'Settler':us.length+' settlers'}</h3><p id="ptask"></p><div class="acts">`+
@@ -1201,11 +1313,12 @@ function renderPanel(){
   }else if(isBld(e)){
     const d=BLD[e.kind],own0=e.owner===0;
     const nm=e.kind==='tc'?(S.players[e.owner].tc===e?'Town Center':'Outpost'):d.name;
-    key='b'+e.id+e.built+own0+(e.kind==='barracks'||e.kind==='tc'?Object.values(BANDS).map(x=>afford(p0,x.cost)).join()+afford(p0,SETTLER.cost):'');
+    const tr=Object.entries({...SINGLES,...BANDS}).filter(([k,I])=>(I.at||'barracks')===e.kind);
+    key='b'+e.id+e.built+own0+(e.hp<e.max-1)+tr.map(([k,I])=>afford(p0,I.cost)).join();
     h=`<h3>${own0?'':esc(CROWNS[e.owner].name)+' '}${esc(nm)}</h3><p>${e.built?(e.kind==='farm'?'Food grows here while a settler works it.':e.kind==='tc'?'Claims land, trains settlers and fires on enemies.':d.desc):'Under construction'}</p>`;
     h+=`<div class="bar"><b id="pbar" style="width:0"></b></div><p id="ptxt"></p><p id="php"></p>`;
-    if(own0&&e.built&&e.kind==='tc')h+=`<div class="acts">${btn('train:settler','T. Train settler',costTxt(SETTLER.cost),!afford(p0,SETTLER.cost))}</div>`;
-    if(own0&&e.built&&e.kind==='barracks')h+=`<div class="acts">${Object.entries(BANDS).map(([k,b])=>btn('train:'+k,`${b.key.toUpperCase()}. ${b.name} (${b.n})`,costTxt(b.cost),!afford(p0,b.cost))).join('')}</div><p style="margin-top:8px">Right-click the ground to set a rally point.</p>`;
+    if(own0&&e.built&&(tr.length||e.hp<e.max-1))h+=`<div class="acts">${tr.map(([k,I])=>btn('train:'+k,`${I.key.toUpperCase()}. ${I.name}${(I.n||1)>1?` (${I.n})`:''}`,costTxt(I.cost),!afford(p0,I.cost))).join('')}${e.hp<e.max-1?btn('repair','Repair','Sends up to 3 settlers · uses wood'):''}</div>`;
+    if(own0&&e.built&&tr.length&&e.kind!=='tc')h+=`<p style="margin-top:8px">Right-click ${e.kind==='dock'?'the water':'the ground'} to set a rally point.</p>`;
   }else if(e.rel){
     const v=e,n=v.n;key='v'+S.villages.indexOf(v)+v.disc[0]+v.ally+v.rel[0]+Object.values(p0.res).map(x=>x>=50).join()+(p0.res.food>=100);
     if(!v.disc[0])h=`<h3>Unknown village</h3><p>Send someone closer to make contact.</p>`;
@@ -1218,15 +1331,15 @@ function renderPanel(){
   }else if(e.im){key='node'+e.id;h=`<h3>${e.type==='wood'?'Tree':e.type==='food'?'Berry bush':e.type==='stone'?'Stone':'Gold vein'}</h3><p>${RNAME[e.type]} remaining: <b id="pamt"></b></p>`}
   key+='|'+S.sel.length;
   if(key!==panelKey){panelKey=key;el.innerHTML=`<button class="x" data-act="close" aria-label="Close">×</button>`+h;el.hidden=false}
-  const pt=$('#ptask');if(pt){const us=mySettlers(),c={};for(const u of us){const t=u.task?(u.task.t==='gather'?'gathering '+u.task.n.type:u.task.t==='build'?'building':u.task.t==='farm'?'farming':u.task.t==='move'?'moving':'returning'):'idle';c[t]=(c[t]||0)+1}
+  const pt=$('#ptask');if(pt){const us=myFishers().length&&!mySettlers().length?myFishers():mySettlers(),c={};for(const u of us){const t=u.task?(u.task.t==='gather'?'gathering '+u.task.n.type:u.task.t==='build'?'building':u.task.t==='repair'?'repairing':u.task.t==='farm'?'farming':u.task.t==='move'?'moving':'returning'):'idle';c[t]=(c[t]||0)+1}
     pt.textContent=Object.entries(c).map(([k,v])=>us.length>1?`${v} ${k}`:k[0].toUpperCase()+k.slice(1)).join(', ')+(us.length===1&&us[0].carry>=1?` · carrying ${Math.floor(us[0].carry)} ${us[0].carryType}`:'')}
   const pbd=$('#pband');if(pbd){const n=bs.reduce((s,b)=>s+b.units.length,0),hp=bs.reduce((s,b)=>s+b.units.reduce((q,u)=>q+u.hp,0),0),mx=bs.reduce((s,b)=>s+b.units.reduce((q,u)=>q+u.max,0),0);
     const st=bs.some(b=>b.order&&b.order.t==='attack')?'Attacking':bs.some(b=>b.order&&b.order.t==='move')?'Marching':bs.some(b=>b.units.some(u=>u.tgt))?'Fighting':'Holding';
     pbd.textContent=`${n} soldiers · health ${Math.round(hp/mx*100)}% · ${st}`}
   const ph=$('#php');if(ph&&e.hp!=null)ph.textContent=`Health ${Math.ceil(e.hp)}/${e.max}`;
   const pb=$('#pbar');if(pb){if(!e.built){pb.style.width=(e.progress*100)+'%';$('#ptxt').textContent=Math.floor(e.progress*100)+'% built'}
-    else if(e.queue&&e.queue.length){const k=e.queue[0],tm=k==='settler'?SETTLER.time:BANDS[k].time;pb.style.width=(e.qt/tm*100)+'%';$('#ptxt').textContent=`Training ${k==='settler'?'settler':BANDS[k].name.toLowerCase()} · ${e.queue.length} in queue`}
-    else{pb.style.width='0';$('#ptxt').textContent=e.kind==='tc'||e.kind==='barracks'?`Population ${popOf(p0)}/${capOf(p0)}`:e.kind==='farm'?(e.farmer?'Worked by a settler':'No farmer. Right-click it with a settler.'):''}}
+    else if(e.queue&&e.queue.length){const k=e.queue[0],tm=trainInfo(k).time;pb.style.width=(e.qt/tm*100)+'%';$('#ptxt').textContent=`Training ${trainInfo(k).name.toLowerCase()} · ${e.queue.length} in queue`}
+    else{pb.style.width='0';$('#ptxt').textContent=e.kind==='tc'||e.kind==='barracks'||e.kind==='dock'?`Population ${popOf(p0)}/${capOf(p0)}`:e.kind==='farm'?(e.farmer?'Worked by a settler':'No farmer. Right-click it with a settler.'):''}}
   const pa=$('#pamt');if(pa)pa.textContent=Math.ceil(e.amount);
 }
 $('#panel').addEventListener('click',ev=>{
@@ -1235,6 +1348,8 @@ $('#panel').addEventListener('click',ev=>{
   if(a.startsWith('build:'))startPlacing(a.slice(6));
   if(a.startsWith('train:')){const err=trainAt(e,a.slice(6));if(err)toast(err)}
   if(a==='stop')for(const u of mySettlers())setTask(u,null);
+  if(a==='repair'){const ws=S.units.filter(u=>u.owner===0&&u.kind==='settler'&&!(u.task&&(u.task.t==='build'||u.task.t==='repair'))).sort((a,c)=>dist(a.x,a.z,e.x,e.z)-dist(c.x,c.z,e.x,e.z)).slice(0,3);
+    if(!ws.length)toast('No settlers are free to repair.');for(const u of ws)setTask(u,{t:'repair',b:e,resume:u.task&&u.task.t==='gather'?u.task:null})}
   if(a==='halt')for(const bd of selBands())bandHalt(bd);
   if(a==='trade'){const n=e.n;if(p0.res[n.wants]>=50&&e.rel[0]>=25){p0.res[n.wants]-=50;p0.res[n.sells]+=n.give;e.rel[0]=Math.min(100,e.rel[0]+4);toast(`Traded 50 ${n.wants} for ${n.give} ${n.sells} with the ${n.name}.`,n.css)}}
   if(a==='gift'&&p0.res.gold>=50){p0.res.gold-=50;e.rel[0]=Math.min(100,e.rel[0]+10);toast(`The ${e.n.name} accept your gift.`,e.n.css)}
@@ -1315,7 +1430,7 @@ function updBars(){
     if(!show){if(e.hb)e.hb.visible=false;continue}
     if(!e.hb){const g=new THREE.Group(),bg=new THREE.Mesh(HB_GEO,HB_BG),fg=new THREE.Mesh(HB_GEO,new THREE.MeshBasicMaterial({color:0x4cd964,depthTest:false,transparent:true}));
       fg.position.z=.001;bg.renderOrder=10;fg.renderOrder=11;g.add(bg,fg);g.fg=fg;world.add(g);e.hb=g}
-    const b=isBld(e),w=b?e.half*1.4:1.1,h=b?.35:.16,y=e.mesh.position.y+(b?(e.kind==='tc'?9.6:e.kind==='fort'?8.4:4.6):e.kind==='cannon'?2:2.2);
+    const b=isBld(e),w=b?e.half*1.4:1.1,h=b?.35:.16,y=e.mesh.position.y+(b?(e.kind==='tc'?9.6:e.kind==='fort'?8.4:4.6):e.naval?(e.kind==='fisher'?2.8:4.2):e.kind==='cannon'?2:2.2);
     e.hb.position.set(e.x,y,e.z);e.hb.quaternion.copy(camera.quaternion);e.hb.scale.set(w,h,1);
     const f=Math.max(0,e.hp/e.max);e.hb.fg.scale.x=f;e.hb.fg.position.x=-(1-f)/2;e.hb.fg.material.color.setHSL(f*.33,.75,.5);e.hb.visible=true}
 }
@@ -1323,14 +1438,16 @@ function frame(now){
   requestAnimationFrame(frame);const dt=Math.min((now-last)/1000,.1);last=now;const t=now/1000;
   if(S){
     if(S.running&&!S.paused&&!S.over)for(let k=0;k<(S.speed||1);k++)sim(dt);
-    for(const u of S.units){const moving=u.path.length>0,working=u.task&&(u.task.ph==='work'||u.task.t==='build'&&!moving);
+    for(const u of S.units){if(u.naval){u.mesh.position.set(u.x,Math.sin(t*1.3+u.id)*.15-.15,u.z);u.mesh.rotation.y=u.face;u.mesh.rotation.z=Math.sin(t*.9+u.id)*.04+(u.anim>0?.06:0);continue}
+      const moving=u.path.length>0,working=u.task&&(u.task.ph==='work'||(u.task.t==='build'||u.task.t==='repair')&&!moving);
       u.mesh.position.set(u.x,groundY(u.x,u.z)+(moving&&u.kind!=='cannon'?Math.abs(Math.sin(u.walk*11))*.12:0),u.z);u.mesh.rotation.y=u.face;
       u.mesh.rotation.x=u.anim>0?(u.kind==='pike'?.45:u.kind==='cannon'?-.12:-.08):working&&!S.paused?Math.sin(t*9+u.id)*.12:0}
     S.ships.forEach((s,k)=>{s.position.y=Math.sin(t*1.2+k)*.25-.2;s.rotation.z=Math.sin(t*.9+k)*.04});
     for(let k=pings.length-1;k>=0;k--){const p=pings[k];p.t+=dt;p.m.scale.setScalar(1+p.t*3);p.m.material.opacity=1-p.t/.6;if(p.t>.6){world.remove(p.m);p.m.material.dispose();pings.splice(k,1)}}
     for(let k=S.fx.length-1;k>=0;k--){const f=S.fx[k];f.t+=dt;const q=f.t/f.life;f.m.scale.setScalar(f.size*(.4+q));f.m.material.opacity=.85*(1-q);f.m.position.y+=dt*.8;if(q>=1){world.remove(f.m);f.m.material.dispose();S.fx.splice(k,1)}}
     for(let k=S.dying.length-1;k>=0;k--){const d=S.dying[k];d.t+=dt;
-      if(d.bld){d.m.position.y-=dt*2.2;d.m.rotation.z=Math.min(.25,d.t*.15)}else{d.m.rotation.x=-Math.min(Math.PI/2,d.t*5);if(d.t>1.5)d.m.position.y-=dt*.6}
+      if(d.ship){d.m.position.y-=dt*1.1;d.m.rotation.z=Math.min(.6,d.t*.25)}
+      else if(d.bld){d.m.position.y-=dt*2.2;d.m.rotation.z=Math.min(.25,d.t*.15)}else{d.m.rotation.x=-Math.min(Math.PI/2,d.t*5);if(d.t>1.5)d.m.position.y-=dt*.6}
       if(d.t>(d.bld?3:3.5)){world.remove(d.m);if(d.bld)d.m.geometry.dispose();S.dying.splice(k,1)}}
     if(S.running){updBars();S.hudT-=dt;if(S.hudT<=0){S.hudT=.25;updateHUD()}S.mmT-=dt;if(S.mmT<=0){S.mmT=.2;drawMinimap()}}
   }
