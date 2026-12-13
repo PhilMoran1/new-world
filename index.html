@@ -90,6 +90,11 @@ button.rc.on{background:rgba(242,201,76,.18);border-color:var(--acc)}
 #mp h3{margin:0 0 6px;font:700 17px Cinzel,serif}
 #mp .ctl{margin-bottom:8px}
 #mp .note{font-size:14px;color:var(--dim);margin:0 0 8px}
+#mp h4{margin:10px 0 4px;font-size:15px}
+#mpInv textarea{width:100%;height:58px;resize:vertical;font:12px ui-monospace,monospace;background:rgba(0,0,0,.25);color:inherit;border:1px solid var(--line);border-radius:8px;padding:6px;box-sizing:border-box;margin:0 0 6px;word-break:break-all}
+#mpInv{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+#mpInv .step{font-size:14px;margin:6px 0 4px}
+#dMsg{font-size:14px;margin:4px 0 0;color:var(--dim)}
 .game{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;margin:0 0 6px}
 .slot{display:flex;align-items:center;gap:6px;padding:3px 0}
 .slot small{color:var(--dim)}
@@ -116,7 +121,7 @@ button.rc.on{background:rgba(242,201,76,.18);border-color:var(--acc)}
     <ul>
       <li>Drag a box to select. Right-click to gather, build, move or attack.</li>
       <li>Click any soldier to select the whole band, or use the band buttons at the bottom.</li>
-      <li>You can only build inside your own borders. Forts push them outward.</li>
+      <li>Build inside your own borders (outposts may also go on unclaimed land). Forts push them outward.</li>
       <li>WASD or arrow keys pan, Q/E rotate, wheel zooms. Touch: drag, pinch, tap.</li>
     </ul>
     <div class="ctl">
@@ -127,12 +132,17 @@ button.rc.on{background:rgba(242,201,76,.18);border-color:var(--acc)}
     </div>
     <div id="mp">
       <h3>Play with friends</h3>
-      <p class="note" id="mpNote">Looking for other captains…</p>
-      <div id="mpMain" hidden>
-        <div class="ctl"><label for="nick" style="color:var(--dim)">Your name</label><input id="nick" maxlength="18" autocomplete="off" spellcheck="false"><button id="mpHost">Host a game</button></div>
-        <div id="mpGames"></div>
+      <div id="mpMain">
+        <div class="ctl"><label for="nick" style="color:var(--dim)">Your name</label><input id="nick" maxlength="18" autocomplete="off" spellcheck="false"></div>
+        <h4>Through Claude</h4>
+        <p class="note" id="mpNote">Looking for other captains…</p>
+        <div id="mpClaude" hidden><div class="ctl"><button id="mpHost">Host a game</button></div><div id="mpGames"></div></div>
+        <h4>Anyone, no account needed</h4>
+        <p class="note">Connect browsers directly: the host makes an invite code, you send it to your friend in any chat, and they send a reply code back.</p>
+        <div class="ctl"><button id="dHost">Host with invite codes</button><button id="dJoin">Join with an invite code</button></div>
       </div>
       <div id="mpLobby" hidden></div>
+      <div id="mpInv" hidden></div>
     </div>
   </div>
 </div>
@@ -1610,11 +1620,73 @@ $('#again').onclick=()=>{if(NET.mode!=='solo')leaveNet();$('#end').hidden=true;f
 $('#keep').onclick=()=>{$('#end').hidden=true};
 
 // ================= multiplayer =================
-const NET={mode:'solo',room:null,game:null,code:null,slots:[],started:null,cq:[],cseq:0,lastSeq:{},toasts:[],tid:0,seenT:new Set(),
+const NET={direct:false,mode:'solo',room:null,game:null,code:null,slots:[],started:null,cq:[],cseq:0,lastSeq:{},toasts:[],tid:0,seenT:new Set(),
   snapSeq:0,snapT:0,snapInt:.25,busy:false,chunks:new Map(),applied:0,fx:[],nodeCur:0,hostGoneT:0,lastSnapAt:0};
 const isGuest=()=>NET.mode==='guest';
 const UK=['settler','pike','arq','cannon','fisher','caravel','galleon','scout','native'],BK=Object.keys(BLD),BDK=Object.keys(BANDS),TK=[null,'gather','build','repair','farm','move','drop'],RT=['food','wood','stone','gold','fish'];
-const myPeer=r=>{const m=(r||NET.room).peers().find(p=>p.sameTab);return m?m.peer:null};
+const myPeer=r=>{const rm=r||NET.game||NET.room;if(!rm)return null;const m=rm.peers().find(p=>p.sameTab);return m?m.peer:null};
+// ---- direct (WebRTC) transport: same calls as a room, host is the hub, codes are swapped by hand
+const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}]};
+function iceDone(pc){return new Promise(res=>{if(pc.iceGatheringState==='complete')return res();const t=setTimeout(res,5000);
+  pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);res()}})})}
+async function encCode(o){return'NW'+(await pack(JSON.stringify(o)))}
+async function decCode(t){t=String(t||'').replace(/\s+/g,'');if(!t.startsWith('NW'))throw new Error('code');const o=JSON.parse(await unpack(t.slice(2)));if(!o||typeof o.s!=='string')throw new Error('code');return o}
+function dSend(dc,o){try{if(dc&&dc.readyState==='open')dc.send(JSON.stringify(o))}catch(e){}}
+class DHost{
+  constructor(){this.me='h';this.pres={};this.conns=new Map();this.pend=new Map();this.fns=[];this.n=0}
+  peers(){return[{peer:this.me,sameTab:true,presence:this.pres},...[...this.conns.entries()].filter(([,c])=>c.open).map(([id,c])=>({peer:id,presence:c.pres}))]}
+  fire(joined,left){const ch={peers:this.peers(),joined:joined||[],left:left||[]};for(const f of this.fns)try{f(ch)}catch(e){console.error(e)}}
+  bcast(){const list=this.peers().map(p=>({peer:p.peer,presence:p.peer===this.me?this.pres:{nm:p.presence.nm}}));for(const c of this.conns.values())dSend(c.dc,{t:'peers',list,you:c.id})}
+  onPeers(f){this.fns.push(f)}on(){}
+  presence(patch){Object.assign(this.pres,patch);this.bcast();return Promise.resolve()}
+  emit(topic,data){const m=JSON.stringify({t:'e',topic,data});for(const c of this.conns.values())if(c.open)try{c.dc.send(m)}catch(e){}return Promise.resolve()}
+  async invite(){const id='g'+(++this.n)+Math.random().toString(36).slice(2,5),pc=new RTCPeerConnection(ICE),dc=pc.createDataChannel('nw',{ordered:true});
+    const c={id,pc,dc,pres:{},open:false};this.pend.set(id,c);
+    dc.onopen=()=>{c.open=true;this.pend.delete(id);this.conns.set(id,c);this.bcast();this.fire([{peer:id}],[]);dMsg('A captain connected.')};
+    dc.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}if(m&&m.t==='p'&&m.p&&typeof m.p==='object'){c.pres=m.p;this.fire([],[])}else if(m&&m.t==='bye')drop()};
+    const drop=()=>{if(!this.conns.has(id))return;this.conns.delete(id);c.open=false;this.bcast();this.fire([],[{peer:id}])};
+    dc.onclose=drop;pc.onconnectionstatechange=()=>{const st=pc.connectionState;clearTimeout(c.dt);if(st==='failed'||st==='closed')drop();else if(st==='disconnected')c.dt=setTimeout(()=>{if(pc.connectionState!=='connected')drop()},8000)};
+    await pc.setLocalDescription(await pc.createOffer());await iceDone(pc);return encCode({i:id,s:pc.localDescription.sdp})}
+  async accept(code){const o=await decCode(code),c=this.pend.get(o.i);if(!c)throw new Error('nomatch');await c.pc.setRemoteDescription({type:'answer',sdp:o.s})}
+  leave(){for(const c of[...this.conns.values(),...this.pend.values()])try{c.pc.close()}catch(e){}this.conns.clear();this.pend.clear();return Promise.resolve()}
+}
+class DGuest{
+  constructor(){this.me=null;this.pres={};this.list=[];this.fns=[];this.ons={};this.dc=null;this.pc=null}
+  peers(){return this.list.map(p=>p.peer===this.me?{peer:p.peer,sameTab:true,presence:this.pres}:p)}
+  onPeers(f){this.fns.push(f)}on(topic,f){(this.ons[topic]=this.ons[topic]||[]).push(f)}
+  presence(patch){Object.assign(this.pres,patch);if(this.dc)dSend(this.dc,{t:'p',p:this.pres});return Promise.resolve()}
+  emit(){return Promise.resolve()}
+  setList(list){const old=this.list;this.list=list;const ids=new Set(list.map(p=>p.peer));const ch={peers:this.peers(),joined:[],left:old.filter(p=>!ids.has(p.peer))};for(const f of this.fns)try{f(ch)}catch(e){console.error(e)}}
+  async reply(code){const o=await decCode(code);const pc=this.pc=new RTCPeerConnection(ICE);this.me=o.i;
+    pc.ondatachannel=e=>{const dc=this.dc=e.channel;
+      dc.onopen=()=>{dSend(dc,{t:'p',p:this.pres});dMsg('Connected. Waiting for the host to start…')};
+      dc.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(x){return}if(!m)return;
+        if(m.t==='peers'&&Array.isArray(m.list))this.setList(m.list.filter(p=>p&&typeof p.peer==='string').map(p=>({peer:p.peer,presence:p.presence||{}})));
+        else if(m.t==='e'&&this.ons[m.topic])for(const f of this.ons[m.topic])try{f({peer:'h',data:m.data})}catch(x){console.error(x)}};
+      dc.onclose=()=>{this.setList([]);dMsg('Disconnected from the host.')}};
+    pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState)){this.setList([]);if(NET.mode==='lobby-guest')dMsg('The connection failed. The host may be on a network that blocks direct links; try another network or ask the host for a new code.')}};
+    await pc.setRemoteDescription({type:'offer',sdp:o.s});await pc.setLocalDescription(await pc.createAnswer());await iceDone(pc);return encCode({i:o.i,s:pc.localDescription.sdp})}
+  leave(){if(this.dc)dSend(this.dc,{t:'bye'});try{this.pc&&this.pc.close()}catch(e){}return Promise.resolve()}
+}
+addEventListener('pagehide',()=>{if(NET.direct&&NET.game instanceof DGuest&&NET.game.dc)dSend(NET.game.dc,{t:'bye'})});
+function dMsg(t){const m=$('#dMsg');if(m)m.textContent=t}
+function renderInv(){const box=$('#mpInv');const on=NET.direct&&(NET.mode==='lobby-host'||NET.mode==='lobby-guest');box.hidden=!on;if(!on){box.innerHTML='';box.dataset.k='';return}
+  const k=NET.mode;if(box.dataset.k===k)return;box.dataset.k=k;
+  box.innerHTML=k==='lobby-host'?`<p class="step"><b>1.</b> Make an invite code and send it to one friend (one code per friend).</p><div class="ctl"><button id="dNew">Create invite code</button><button id="dCopy">Copy</button></div><textarea id="dOut" readonly placeholder="Your invite code appears here"></textarea>
+    <p class="step"><b>2.</b> Paste the reply code your friend sends back.</p><textarea id="dIn" placeholder="Paste reply code"></textarea><div class="ctl"><button id="dAccept">Connect</button></div><p id="dMsg"></p>`
+   :`<p class="step"><b>1.</b> Paste the host’s invite code.</p><textarea id="dIn" placeholder="Paste invite code"></textarea><div class="ctl"><button id="dReply">Create reply code</button></div>
+    <p class="step"><b>2.</b> Send this reply code back to the host.</p><textarea id="dOut" readonly placeholder="Your reply code appears here"></textarea><div class="ctl"><button id="dCopy">Copy</button></div><p id="dMsg"></p>`}
+function directOK(){if(typeof RTCPeerConnection==='undefined'){toast('This browser cannot make direct connections.');return false}return true}
+function hostDirect(){if(NET.mode!=='solo'||!directOK())return;NET.direct=true;NET.mode='lobby-host';NET.code='direct';NET.game=new DHost();
+  NET.slots=[{peer:'h',nm:myName(),crown:0,tok:myTok()}];NET.game.onPeers(onGamePeers);hostPublish();renderLobby()}
+function joinDirect(){if(NET.mode!=='solo'||!directOK())return;NET.direct=true;NET.mode='lobby-guest';NET.code='direct';NET.game=new DGuest();
+  NET.game.presence({join:true,nm:myName(),tok:myTok()});NET.game.onPeers(onGamePeers);NET.game.on('snap',onSnap);renderLobby()}
+async function dClick(id){const g=NET.game;try{
+  if(id==='dNew'&&g instanceof DHost){if(NET.slots.length+g.pend.size>=4){dMsg('All four crowns are spoken for.');return}dMsg('Making a code…');$('#dOut').value=await g.invite();dMsg('Send this code to a friend, then paste their reply below.')}
+  else if(id==='dAccept'&&g instanceof DHost){dMsg('Connecting…');await g.accept($('#dIn').value);$('#dIn').value='';setTimeout(()=>{if(/Connecting/.test(($('#dMsg')||{}).textContent||''))dMsg('Still connecting… if nothing happens in 20 seconds, make a new invite code.')},6000)}
+  else if(id==='dReply'&&g instanceof DGuest){if(g.pc){dMsg('Already answered. Leave and join again to use a new code.');return}dMsg('Making a reply…');$('#dOut').value=await g.reply($('#dIn').value);dMsg('Send this reply code to the host. You will connect once they paste it.')}
+  else if(id==='dCopy'){const t=$('#dOut').value;if(!t)return;try{await navigator.clipboard.writeText(t);dMsg('Copied.')}catch(e){$('#dOut').select();document.execCommand&&document.execCommand('copy');dMsg('Copied.')}}
+  }catch(e){console.error(e);dMsg(e&&e.message==='nomatch'?'That reply does not match an invite from this game. Make a new invite code.':'That code is not valid. Copy the whole code and try again.')}}
 const cleanName=x=>String(x||'').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g,'').trim().slice(0,18)||'Captain';
 function myName(){return cleanName($('#nick').value)}
 function myTok(){if(!NET.tok){try{NET.tok=sessionStorage.getItem('nw-tok')}catch(e){}if(!NET.tok){NET.tok=Math.random().toString(36).slice(2,12);try{sessionStorage.setItem('nw-tok',NET.tok)}catch(e){}}}return NET.tok}
@@ -1638,34 +1710,35 @@ function hostCmd(pid,c){if(!S.players[pid]||!S.players[pid].alive)return;
 // ---- lobby
 function setNote(t){$('#mpNote').textContent=t;$('#mpNote').hidden=!t}
 function renderLobby(){
-  if(!NET.room)return;const main=$('#mpMain'),lob=$('#mpLobby');
-  const inLobby=NET.mode==='lobby-host'||NET.mode==='lobby-guest';main.hidden=inLobby;lob.hidden=!inLobby;$('#begin').disabled=inLobby;
-  if(!inLobby){
+  const main=$('#mpMain'),lob=$('#mpLobby');
+  const inLobby=NET.mode==='lobby-host'||NET.mode==='lobby-guest';main.hidden=inLobby;lob.hidden=!inLobby;$('#begin').disabled=inLobby;renderInv();
+  if(!inLobby){if(!NET.room)return;
     const games=NET.room.peers().filter(p=>!p.sameTab&&p.presence&&p.presence.game&&p.presence.game.open&&typeof p.presence.game.code==='string');
     $('#mpGames').innerHTML=games.length?games.map(p=>{const g=p.presence.game,n=Math.min(4,g.n|0);
       return`<div class="game"><span><b>${esc(cleanName(g.nm))}</b>’s expedition <small style="color:var(--dim)">· ${n}/4 crowns${p.guest?' · guest':''}</small></span><button data-join="${esc(g.code)}"${n>=4?' disabled':''}>Join</button></div>`}).join('')
       :'<p class="note">No open games right now. Host one and your friends will see it here when they open this page.</p>';
     setNote('');return}
   const slots=NET.slots,host=NET.mode==='lobby-host';
-  lob.innerHTML=`<p class="note">${host?'Your game is open. Friends who open this page will see it under “Play with friends”. Empty crowns are played by the AI.':'Waiting for the host to start the expedition…'}</p>`+
+  lob.innerHTML=NET.direct&&!host&&!slots.length?`<p class="note">Not connected yet.</p><div class="ctl"><button id="mpLeave">Leave</button></div>`:`<p class="note">${NET.direct?(host?'Invite friends with the codes below. Empty crowns are played by the AI.':'Connected. Waiting for the host to start the expedition…'):host?'Your game is open. Friends who open this page will see it under “Play with friends”. Empty crowns are played by the AI.':'Waiting for the host to start the expedition…'}</p>`+
     CROWNS.map((c,i)=>{const sl=slots.find(x=>x.crown===i);return`<div class="slot"><span class="dot" style="background:${c.css}"></span><b>${esc(c.name)}</b> <small>${sl?esc(cleanName(sl.nm))+(sl.peer===myPeer()?' (you)':''):'AI'}</small></div>`}).join('')+
     `<div class="ctl" style="margin-top:8px">${host?`<button id="mpStart" class="go"${slots.length<2?' disabled title="Wait for at least one friend to join"':''}>Start game</button>`:''}<button id="mpLeave">${host?'Cancel':'Leave'}</button></div>`+
     (host?`<p class="note" style="margin-top:8px">Island seed: <b>${esc($('#seed').value)}</b>. Keep this tab open and visible while you play: your browser runs the game for everyone.</p>`:'');
 }
 document.addEventListener('click',e=>{const j=e.target.closest('[data-join]');if(j)joinGame(j.dataset.join);
-  if(e.target.id==='mpStart')startHosted();if(e.target.id==='mpLeave')leaveNet();if(e.target.id==='mpHost')hostGame()});
+  if(e.target.id==='mpStart')startHosted();if(e.target.id==='mpLeave')leaveNet();if(e.target.id==='mpHost')hostGame();
+  if(e.target.id==='dHost')hostDirect();if(e.target.id==='dJoin')joinDirect();if(['dNew','dAccept','dReply','dCopy'].includes(e.target.id))dClick(e.target.id)});
 async function hostGame(){if(!NET.room||NET.mode!=='solo')return;
   NET.code=Math.random().toString(36).slice(2,8);NET.mode='lobby-host';
   try{NET.game=await NET.room.join('nw-'+NET.code)}catch(e){NET.mode='solo';toast('Could not open a game room. Try again in a moment.');return}
   NET.slots=[{peer:myPeer(),nm:myName(),crown:0,tok:myTok()}];NET.game.onPeers(onGamePeers,()=>{});hostPublish();renderLobby()}
 function hostPublish(){if(!NET.game)return;
-  NET.room.presence({game:NET.mode==='lobby-host'?{code:NET.code,nm:myName(),n:NET.slots.length,open:true}:null}).catch(()=>{});
+  if(NET.room&&!NET.direct)NET.room.presence({game:NET.mode==='lobby-host'?{code:NET.code,nm:myName(),n:NET.slots.length,open:true}:null}).catch(()=>{});
   NET.game.presence({host:{seed:$('#seed').value.trim()||M.seed,slots:NET.slots.map(x=>({peer:x.peer,nm:x.nm,crown:x.crown})),started:NET.started}}).catch(()=>{})}
 async function joinGame(code){if(!NET.room||NET.mode!=='solo'||!/^[a-z0-9]{1,12}$/.test(code))return;NET.mode='lobby-guest';NET.code=code;
   try{NET.game=await NET.room.join('nw-'+code)}catch(e){NET.mode='solo';toast('Could not join that game.');renderLobby();return}
   NET.game.presence({join:true,nm:myName(),tok:myTok()}).catch(()=>{});NET.game.onPeers(onGamePeers,()=>{});NET.game.on('snap',onSnap,()=>{});renderLobby()}
-async function leaveNet(){const g=NET.game;NET.game=null;NET.mode='solo';NET.slots=[];NET.started=null;NET.cq=[];LOCAL=ME=0;
-  if(g)g.leave().catch(()=>{});if(NET.room)NET.room.presence({game:null}).catch(()=>{});$('#net').hidden=true;renderLobby()}
+async function leaveNet(){const g=NET.game,wasDirect=NET.direct;NET.game=null;NET.direct=false;NET.mode='solo';NET.slots=[];NET.started=null;NET.cq=[];LOCAL=ME=0;
+  if(g)g.leave().catch(()=>{});if(NET.room&&!wasDirect)NET.room.presence({game:null}).catch(()=>{});$('#net').hidden=true;renderLobby()}
 function onGamePeers(ch){
   const peers=ch.peers;
   if(NET.mode==='lobby-host'||NET.mode==='host'){let changed=false;
@@ -1787,10 +1860,10 @@ function netStatus(){const el=$('#net');if(NET.mode!=='host'&&NET.mode!=='guest'
 (async()=>{
   let nick='';try{nick=localStorage.getItem('nw-nick')||''}catch(e){}$('#nick').value=nick||'Captain '+(Math.random()*90+10|0);
   $('#nick').addEventListener('change',()=>{try{localStorage.setItem('nw-nick',myName())}catch(e){}if(NET.mode==='lobby-host'){NET.slots[0].nm=myName();hostPublish();renderLobby()}});
-  if(!window.claude||typeof window.claude.use!=='function'){setNote('Multiplayer works when this page is opened in Claude by signed-in players.');return}
+  if(!window.claude||typeof window.claude.use!=='function'){setNote('Needs this page opened in Claude by signed-in players. Use invite codes below instead.');return}
   let room=null;try{room=await window.claude.use('room')}catch(e){}
-  if(!room){setNote('Multiplayer is not available in this view. Open the page in Claude while signed in.');return}
-  NET.room=room;$('#mpMain').hidden=false;setNote('');
+  if(!room){setNote('Not available in this view (players must be signed in to Claude). Use invite codes below instead.');return}
+  NET.room=room;$('#mpClaude').hidden=false;setNote('');
   room.onPeers(()=>{if(NET.mode==='solo')renderLobby()},()=>{});renderLobby();
 })();
 // ================= main loop =================
