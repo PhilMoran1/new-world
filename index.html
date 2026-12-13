@@ -166,7 +166,7 @@ button.rc.on{background:rgba(242,201,76,.18);border-color:var(--acc)}
     <li>Settlers: 1 House, 2 Farm, 3 Storehouse, 4 Barracks, 5 Fort, 6 Outpost.</li>
     <li>Town center: T settler. Barracks: Z pikemen, X arquebusiers, C cannon. Right-click the ground with a barracks selected to set a rally point.</li>
     <li>B: next band. H: halt. Space: home. Period: next idle settler. P: pause. Esc: cancel.</li>
-    <li>Build only inside your borders. Forts and outposts claim land; forts also shoot.</li>
+    <li>Build inside your borders. Outposts may also go on unclaimed land. Forts and outposts claim land and clear trees in their way; forts also shoot.</li>
     <li>Nations (N): trade, give gifts and make alliances with the native nations you have met.</li>
     <li>Click a resource icon at the bottom to highlight its sources on the map and minimap.</li>
     <li>Fog hides what your people cannot see. Town center: Y trains a scout, who can explore on his own.</li>
@@ -685,6 +685,7 @@ function makeBuilding(kind,owner,i0,j0,built){
   b.mesh=new THREE.Mesh(bldGeo(kind,owner),MAT);b.mesh.geometry.userData.keep=false;b.mesh.position.set(x,Math.max(y,.2),z);b.mesh.castShadow=b.mesh.receiveShadow=true;b.mesh.userData.bld=b;
   b.mesh.rotation.y=kind==='farm'?0:kind==='dock'?b.rotY:Math.round(Math.atan2(-x,-z)/(Math.PI/2))*(Math.PI/2);
   if(kind!=='farm')for(let j=j0;j<j0+s;j++)for(let i=i0;i<i0+s;i++)M.blocked[j*N+i]=1;
+  if(kind==='fort'||kind==='tc')for(let j=j0;j<j0+s;j++)for(let i=i0;i<i0+s;i++){const a=M.nodesAt.get(i+','+j);if(a)for(const n of a.slice())killNode(n)}
   world.add(b.mesh);S.buildings.push(b);setBuildScale(b);
   if(built&&d.terr)S.terrDirty=true;
   M.exploredDirty=true;return b;
@@ -746,12 +747,13 @@ function canPlaceDock(i0,j0,owner){let land=0,wat=0,nav=0;
 function canPlace(kind,i0,j0,owner){
   if(kind==='dock')return canPlaceDock(i0,j0,owner);
   const s=BLD[kind].size;if(!footOK(i0,j0,s,0))return'blocked';
-  for(let j=j0;j<j0+s;j++)for(let i=i0;i<i0+s;i++){const a=M.nodesAt.get(i+','+j);if(a&&a.length)return'blocked'}
+  const clears=kind==='fort'||kind==='tc';
+  for(let j=j0;j<j0+s;j++)for(let i=i0;i<i0+s;i++){const a=M.nodesAt.get(i+','+j);if(a&&a.length&&(!clears||a.some(n=>n.type!=='wood'&&n.type!=='food')))return'blocked'}
   const x=(i0+s/2)*CELL-HALF,z=(j0+s/2)*CELL-HALF;
   if(S.villages.some(v=>dist(x,z,v.x,v.z)<13))return'blocked';
   if(kind==='tc'&&S.buildings.some(b=>b.kind==='tc'&&dist(x,z,b.x,b.z)<40))return'Too close to another town center.';
   if(kind==='fort'&&S.buildings.some(b=>b.kind==='fort'&&dist(x,z,b.x,b.z)<16))return'Too close to another fort.';
-  for(let j=j0;j<j0+s;j++)for(let i=i0;i<i0+s;i++)if(!canBuildCell(j*N+i,owner))return'territory';
+  for(let j=j0;j<j0+s;j++)for(let i=i0;i<i0+s;i++){const k=j*N+i;if(!canBuildCell(k,owner)&&!(kind==='tc'&&own[k]===-1))return'territory'}
   return'';
 }
 function findNear(type,x,z,maxR){let best=null,bd=maxR*maxR;
@@ -1320,7 +1322,7 @@ function movePlacing(sx,sy){
   const x=(pl.i0+s/2)*CELL-HALF,z=(pl.j0+s/2)*CELL-HALF;ghost.position.set(x,Math.max(heightAt(x,z),.2),z);ghost.visible=true;
   ghost.rotation.y=pl.kind==='farm'?0:Math.round(Math.atan2(-x,-z)/(Math.PI/2))*(Math.PI/2);
   ghost.material.emissive.set(pl.ok?0x30ff40:0xff2020);
-  hint(why==='territory'?'Outside your borders. Build a fort near the edge of your land to expand it.':why&&why!=='blocked'?why:`Place the ${BLD[pl.kind].name.toLowerCase()} inside your borders. Right-click or Esc to cancel.`);
+  hint(why==='territory'?'Outside your borders. Build a fort near the edge of your land to expand it.':why&&why!=='blocked'?why:`Place the ${BLD[pl.kind].name.toLowerCase()} ${pl.kind==='tc'?'inside your borders or on unclaimed land':'inside your borders'}. Right-click or Esc to cancel.`);
 }
 function placeAt(kind,i0,j0){const p=S.players[ME];if(!BLD[kind])return false;
   if(canPlace(kind,i0,j0,ME)!==''){toast('You cannot build there.');return false}
