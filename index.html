@@ -28,6 +28,13 @@ button:disabled{opacity:.45;cursor:default}
 #rivals{top:66px;right:10px;padding:8px 12px;font-size:14px;min-width:230px}
 #rivals h4,#panel h3{margin:0 0 4px;font:700 15px Cinzel,serif}
 #rivals small{color:var(--dim)}
+#nations{top:66px;right:10px;width:min(380px,calc(100vw - 20px));max-height:calc(100vh - 300px);overflow:auto;padding:10px 12px;z-index:6}
+#nations h4{margin:0 0 6px;font:700 15px Cinzel,serif}
+#nations .nat{border-top:1px solid rgba(255,255,255,.12);padding:8px 0 6px}
+#nations .nat p{margin:2px 0 6px;color:var(--dim);font-size:14px}
+#nations .acts{display:flex;flex-wrap:wrap;gap:5px}
+#nations .acts button{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;text-align:left;font-size:14px;padding:4px 8px}
+#nations .acts small{color:var(--dim);font-size:12px}
 .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;flex:none}
 #panel{left:10px;bottom:10px;width:min(460px,calc(100vw - 168px));padding:12px 14px}
@@ -109,9 +116,11 @@ button:disabled{opacity:.45;cursor:default}
   <span class="sp"></span>
   <button id="idle">Idle: <b id="r-idle">0</b></button>
   <button id="pause">Pause</button>
+  <button id="natb">Nations</button>
   <button id="helpb">Help</button>
 </div>
 <div id="rivals" class="hud" hidden></div>
+<div id="nations" class="hud" hidden></div>
 <div id="help" class="hud">
   <h4>Controls</h4>
   <ul>
@@ -121,6 +130,7 @@ button:disabled{opacity:.45;cursor:default}
     <li>Town center: T settler. Barracks: Z pikemen, X arquebusiers, C cannon. Right-click the ground with a barracks selected to set a rally point.</li>
     <li>B: next band. H: halt. Space: home. Period: next idle settler. P: pause. Esc: cancel.</li>
     <li>Build only inside your borders. Forts and outposts claim land; forts also shoot.</li>
+    <li>Nations (N): trade, give gifts and make alliances with the native nations you have met.</li>
     <li>Allied nations let you build on their land.</li>
     <li>Right-click a damaged building with settlers to repair it (costs wood).</li>
     <li>Docks (7) go on the shoreline. Dock: F fishing boat, V caravel, G galleon. Ships near a dock are repaired.</li>
@@ -486,7 +496,7 @@ function newGame(seed){
   for(const k in geoCache){geoCache[k].dispose();delete geoCache[k]}
   M=genMap(seed);own=new Int16Array(N*N).fill(-1);const rand=M.rand;
   S={time:0,running:false,paused:false,over:false,units:[],buildings:[],bands:[],nodes:[],villages:[],ships:[],sel:[],placing:null,proj:[],fx:[],dying:[],
-     players:CROWNS.map((c,id)=>({id,...c,ai:id>0,alive:true,res:{food:200,wood:250,stone:150,gold:80},aiT:id*.2,tradeT:35+id*11,met:id>0?90+id*30:1e9,bandN:{},land:0,campaign:null})),
+     players:CROWNS.map((c,id)=>({id,...c,ai:id>0,alive:true,res:{food:200,wood:250,stone:150,gold:80},aiT:id*.2,tradeT:35+id*11,met:90+id*30,bandN:{},land:0,campaign:null})),
      supplyT:200,hudT:0,expT:0,mmT:0,checkT:2,idleIdx:0,bandIdx:0,terrDirty:true,landTotal:1,truceOver:false};
   buildTerrain();
   const a0=rand()*Math.PI*2,starts=[];
@@ -1046,6 +1056,8 @@ function sim(dt){
   for(const b of S.buildings.slice())if(!b.dead)updBuilding(b,dt);
   updProj(dt);
   for(const v of S.villages)if(v.ally!==null&&S.players[v.ally].alive)S.players[v.ally].res[v.n.sells]+=.25*dt;
+  {const p0=S.players[0];if(!p0.ai&&S.time>p0.met&&!S.metAll){S.metAll=true;let n=0;for(const v of S.villages)if(!v.disc[0]){v.disc[0]=true;n++}
+    if(n)toast('Scouts have reached the native nations. Press N or open Nations to trade and make alliances.','#d8b443')}}
   for(const p of S.players)if(p.ai&&p.alive){p.aiT-=dt;if(p.aiT<=0){p.aiT=.8;aiTick(p)}p.tradeT-=dt;if(p.tradeT<=0){p.tradeT=22+Math.random()*16;aiDiplomacy(p)}}
   S.supplyT-=dt;if(S.supplyT<=0){S.supplyT=200;for(const p of S.players)if(p.alive){p.res.food+=100;p.res.wood+=100}toast('A supply ship from the Crown arrives: +100 food, +100 wood.')}
   if(!S.truceOver&&S.time>=PEACE){S.truceOver=true;toast('The truce has ended. Rival crowns may now march on your lands.','#ff5a4a')}
@@ -1074,7 +1086,7 @@ function explore(){
   const reveal=(x,z,r)=>{const [ci,cj]=cellOf(x,z),rc=Math.ceil(r/CELL);
     for(let dj=-rc;dj<=rc;dj++)for(let di=-rc;di<=rc;di++){const i=ci+di,j=cj+dj;if(!inb(i,j)||di*di+dj*dj>rc*rc)continue;const k=j*N+i;if(!M.explored[k]){M.explored[k]=1;M.exploredDirty=true}}};
   for(const u of S.units)if(u.owner===0){reveal(u.x,u.z,u.naval?28:u.band?22:18);
-    for(const v of S.villages)if(!v.disc[0]&&dist(u.x,u.z,v.x,v.z)<36){v.disc[0]=true;toast(`You have made contact with the ${v.n.name}, the ${v.n.title}. Click their village to trade.`,v.n.css)}}
+    for(const v of S.villages)if(!v.disc[0]&&dist(u.x,u.z,v.x,v.z)<36){v.disc[0]=true;toast(`You have made contact with the ${v.n.name}, the ${v.n.title}. Click their village or open Nations (N) to trade.`,v.n.css)}}
   for(const b of S.buildings)if(b.owner===0)reveal(b.x,b.z,BLD[b.kind].terr||22);
 }
 
@@ -1244,7 +1256,8 @@ function tap(sx,sy,touch,shift){
   const p=pick(sx,sy);
   if(touch&&(mySettlers().length||selBands().length)&&p&&!(p.t==='unit'&&p.o.owner===0)){command(p);return}
   if(!p||p.t==='ground'){clearSel();renderPanel();renderBands();return}
-  if(p.t==='unit')select([p.o],shift&&p.o.owner===0);
+  if(p.t==='unit'&&p.o.kind==='native')select([S.villages[p.o.vil]]);
+  else if(p.t==='unit')select([p.o],shift&&p.o.owner===0);
   else select([p.o]);
 }
 function panBy(dx,dy){const k=cam.dist/innerHeight*1.25,fx=-Math.sin(cam.yaw),fz=-Math.cos(cam.yaw),rx=Math.cos(cam.yaw),rz=-Math.sin(cam.yaw);
@@ -1259,6 +1272,7 @@ addEventListener('keydown',e=>{
   if(k==='escape'){if(S.placing)cancelPlacing();else{clearSel();renderPanel();renderBands()}}
   if(k===' '){e.preventDefault();const tc=S.players[0].tc;if(tc){cam.x=tc.x;cam.z=tc.z}}
   if(k==='p')togglePause();
+  if(k==='n')toggleNations();
   if(k==='.')nextIdle();
   if(k==='b')nextBand();
   if(k==='h')for(const b of selBands())bandHalt(b);
@@ -1277,9 +1291,36 @@ function togglePause(){S.paused=!S.paused;$('#pause').textContent=S.paused?'Resu
 function nextIdle(){const idle=S.units.filter(u=>u.owner===0&&u.kind==='settler'&&!u.task);if(!idle.length)return;
   const u=idle[S.idleIdx++%idle.length];select([u]);cam.x=u.x;cam.z=u.z}
 function nextBand(){const bs=S.bands.filter(b=>b.owner===0);if(!bs.length)return;const b=bs[S.bandIdx++%bs.length];select(b.units);const [x,z]=bandCenter(b);cam.x=x;cam.z=z}
-$('#idle').onclick=nextIdle;$('#pause').onclick=togglePause;
+$('#idle').onclick=nextIdle;$('#natb').onclick=toggleNations;
+$('#nations').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const a=b.dataset.act;if(a==='close'){toggleNations();return}
+  const v=S.villages[+b.dataset.v];if(v)dipAct(v,a);panelKey='';renderPanel();renderNations()});$('#pause').onclick=togglePause;
 $('#helpb').onclick=()=>{const h=$('#help');h.style.display=h.style.display==='block'?'none':'block'};
 const standing=r=>r<25?'Hostile':r<50?'Wary':r<75?'Friendly':'Trusted';
+function dipAct(v,a){const p0=S.players[0],n=v.n;if(!v.disc[0])return;
+  if(a==='trade'){if(v.rel[0]<25)toast(`The ${n.name} refuse to trade with you.`);else if(p0.res[n.wants]<50)toast(`You need 50 ${n.wants}.`);else{p0.res[n.wants]-=50;p0.res[n.sells]+=n.give;v.rel[0]=Math.min(100,v.rel[0]+4);toast(`Traded 50 ${n.wants} for ${n.give} ${n.sells} with the ${n.name}.`,n.css)}}
+  if(a==='gift'){if(p0.res.gold<50)toast('You need 50 gold.');else{p0.res.gold-=50;v.rel[0]=Math.min(100,v.rel[0]+10);toast(`The ${n.name} accept your gift.`,n.css)}}
+  if(a==='ally'){if(v.ally!==null)toast(`The ${n.name} are already allied with ${v.ally===0?'you':CROWNS[v.ally].name}.`);else if(v.rel[0]<75)toast(`The ${n.name} must trust you first (standing 75).`);else if(p0.res.food<100)toast('You need 100 food.');
+    else{p0.res.food-=100;v.ally=0;S.terrDirty=true;toast(`The ${n.name} are now your allies. They send ${n.sells} and you may build on their land.`,n.css)}}
+  if(a==='show'){cam.x=v.x;cam.z=v.z;clearSel();select([v])}
+  natKey='';}
+let natKey='';
+function dipButtons(v,btn){const p0=S.players[0],n=v.n,r=v.rel[0];
+  return btn('trade','Trade',`50 ${n.wants} → ${n.give} ${n.sells}`,r<25||p0.res[n.wants]<50)+btn('gift','Gift','50 gold, +10 standing',p0.res.gold<50)+
+    (v.ally===0?'':btn('ally','Propose alliance',v.ally!==null?'Allied with '+CROWNS[v.ally].name:'100 food, needs Trusted',v.ally!==null||r<75||p0.res.food<100))}
+function allyTxt(v){const n=v.n;return v.ally===null?'No ally yet.':v.ally===0?`<b>Allied with you</b>: they send ${n.sells} and you may build on their land.`:`Allied with <b>${esc(CROWNS[v.ally].name)}</b>.`}
+function renderNations(){const el=$('#nations');if(el.hidden)return;const p0=S.players[0];
+  const vs=S.villages.filter(v=>v.disc[0]);
+  const key=vs.map(v=>v.ally+'|'+Math.round(v.rel[0])+'|'+v.rel.slice(1).map(standing).join()).join()+Object.values(p0.res).map(x=>x>=50).join()+(p0.res.food>=100);
+  if(key===natKey)return;natKey=key;
+  const btn=(act,label,sub,dis,i)=>`<button data-act="${act}" data-v="${i}"${dis?' disabled':''}>${label}${sub?`<small>${sub}</small>`:''}</button>`;
+  let h=`<button class="x" data-act="close" aria-label="Close">×</button><h4>Native nations</h4>`;
+  if(!vs.length)h+=`<p style="color:var(--dim)">You have not met any nations yet. Explore the island, or wait for news from your scouts.</p>`;
+  for(const v of vs){const i=S.villages.indexOf(v),n=v.n,r=v.rel[0];
+    h+=`<div class="nat"><div class="row"><span><span class="dot" style="background:${n.css}"></span><b>${esc(n.name)}</b> <small style="color:var(--dim)">${esc(n.title)}</small></span><span>${standing(r)} ${Math.round(r)}</span></div>
+      <div class="bar"><b style="width:${r}%;background:${n.css}"></b></div><p>${allyTxt(v)} Rivals: ${S.players.slice(1).filter(p=>p.alive).map(p=>`<span class="dot" style="background:${p.css}"></span>${standing(v.rel[p.id])}`).join(' ')}</p>
+      <div class="acts">${dipButtons(v,(a,l,s2,d)=>btn(a,l,s2,d,i))}${btn('show','Show','On the map',false,i)}</div></div>`}
+  el.innerHTML=h}
+function toggleNations(){const el=$('#nations');el.hidden=!el.hidden;$('#rivals').style.visibility=el.hidden?'':'hidden';natKey='';renderNations()}
 let panelKey='',bandsKey='';
 function renderBands(){
   const el=$('#bands');if(!S||!S.running){el.hidden=true;return}
@@ -1325,8 +1366,8 @@ function renderPanel(){
     else{const r=v.rel[0];
       h=`<h3>The ${esc(n.name)}</h3><p>${esc(n.title)}. ${esc(n.about)}</p>
       <div class="row"><span>Your standing: <b>${standing(r)}</b></span><span>${Math.round(r)}/100</span></div><div class="bar"><b style="width:${r}%;background:${n.css}"></b></div>
-      <p>They offer <b>${n.give} ${n.sells}</b> for <b>50 ${n.wants}</b>. ${v.ally===null?'They have no ally yet. Allies send 15 '+n.sells+' a minute and let you build on their land.':v.ally===0?'<b>Allied with you</b>: they send 15 '+n.sells+' a minute and you may build on their land.':'Allied with <b>'+esc(CROWNS[v.ally].name)+'</b>.'}</p>
-      <div class="acts">${btn('trade','Trade',`50 ${n.wants} → ${n.give} ${n.sells}`,r<25||p0.res[n.wants]<50)}${btn('gift','Gift','50 gold, +10 standing',p0.res.gold<50)}${btn('ally','Propose alliance','100 food, needs Trusted',v.ally!==null||r<75||p0.res.food<100)}</div>
+      <p>They offer <b>${n.give} ${n.sells}</b> for <b>50 ${n.wants}</b>. ${v.ally===null?'They have no ally yet. Allies send 15 '+n.sells+' a minute and let you build on their land.':allyTxt(v)}</p>
+      <div class="acts">${dipButtons(v,btn)}</div>
       <p style="margin-top:8px">${S.players.slice(1).map(p=>`<span class="dot" style="background:${p.css}"></span>${esc(p.name)} ${standing(v.rel[p.id])}`).join(' &nbsp; ')}</p>`}
   }else if(e.im){key='node'+e.id;h=`<h3>${e.type==='wood'?'Tree':e.type==='food'?'Berry bush':e.type==='stone'?'Stone':'Gold vein'}</h3><p>${RNAME[e.type]} remaining: <b id="pamt"></b></p>`}
   key+='|'+S.sel.length;
@@ -1351,12 +1392,10 @@ $('#panel').addEventListener('click',ev=>{
   if(a==='repair'){const ws=S.units.filter(u=>u.owner===0&&u.kind==='settler'&&!(u.task&&(u.task.t==='build'||u.task.t==='repair'))).sort((a,c)=>dist(a.x,a.z,e.x,e.z)-dist(c.x,c.z,e.x,e.z)).slice(0,3);
     if(!ws.length)toast('No settlers are free to repair.');for(const u of ws)setTask(u,{t:'repair',b:e,resume:u.task&&u.task.t==='gather'?u.task:null})}
   if(a==='halt')for(const bd of selBands())bandHalt(bd);
-  if(a==='trade'){const n=e.n;if(p0.res[n.wants]>=50&&e.rel[0]>=25){p0.res[n.wants]-=50;p0.res[n.sells]+=n.give;e.rel[0]=Math.min(100,e.rel[0]+4);toast(`Traded 50 ${n.wants} for ${n.give} ${n.sells} with the ${n.name}.`,n.css)}}
-  if(a==='gift'&&p0.res.gold>=50){p0.res.gold-=50;e.rel[0]=Math.min(100,e.rel[0]+10);toast(`The ${e.n.name} accept your gift.`,e.n.css)}
-  if(a==='ally'&&e.ally===null&&e.rel[0]>=75&&p0.res.food>=100){p0.res.food-=100;e.ally=0;toast(`The ${e.n.name} are now your allies. You may build on their land.`,e.n.css)}
+  if(e&&e.n&&(a==='trade'||a==='gift'||a==='ally'))dipAct(e,a);
   panelKey='';renderPanel();
 });
-function updateHUD(){
+function updateHUD(){renderNations();
   const p=S.players[0];for(const r of RES)$('#r-'+r).textContent=Math.floor(p.res[r]);
   $('#r-pop').textContent=`${popOf(p)}/${capOf(p)}`;
   $('#r-land').textContent=Math.round(p.land/S.landTotal*100)+'%';
@@ -1419,7 +1458,7 @@ function begin(){
   hint('Drag a box around your settlers, then right-click a tree, berry bush, stone or gold.');setTimeout(()=>{if(!S.placing&&!S.paused)hint('')},12000);
 }
 $('#begin').onclick=begin;
-$('#again').onclick=()=>{$('#end').hidden=true;for(const id of ['#top','#rivals','#mm','#zoom','#panel','#bands'])$(id).hidden=true;$('#start').hidden=false;cam.tdist=cam.dist=600;bandsKey='';regen(randSeed())};
+$('#again').onclick=()=>{$('#end').hidden=true;for(const id of ['#top','#rivals','#mm','#zoom','#panel','#bands','#nations'])$(id).hidden=true;$('#rivals').style.visibility='';$('#start').hidden=false;cam.tdist=cam.dist=600;bandsKey='';regen(randSeed())};
 $('#keep').onclick=()=>{$('#end').hidden=true};
 
 // ================= main loop =================
