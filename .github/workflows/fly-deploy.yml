@@ -1,4 +1,6 @@
-# Deploys to Fly.io on every push to main. Needs a repository secret named FLY_API_TOKEN.
+# Deploys to Fly.io on every push to main.
+# Needs a repository secret named FLY_API_TOKEN (a Fly.io access token).
+# On the first run it creates the Fly app named in fly.toml.
 name: Deploy to Fly.io
 on:
   push:
@@ -8,9 +10,20 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     concurrency: deploy-group
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Check the token is set
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::error::Add a repository secret named FLY_API_TOKEN (Settings > Secrets and variables > Actions), then re-run this workflow."
+            exit 1
+          fi
+      - name: Create the app if it does not exist
+        run: |
+          APP=$(grep -E '^app *=' fly.toml | sed -E 's/.*"(.*)".*/\1/')
+          flyctl status --app "$APP" >/dev/null 2>&1 || flyctl apps create "$APP"
+          echo "Your game will be at https://$APP.fly.dev"
       - run: flyctl deploy --remote-only
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

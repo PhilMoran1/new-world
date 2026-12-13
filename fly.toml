@@ -1,5 +1,5 @@
-# Fly.io config. Change "app" to the name you pick in `fly launch` (it must be unique on Fly).
-app = "new-world-game"
+# Fly.io config. The deploy workflow creates this app on the first run if it does not exist.
+app = "new-world-dde0a30f"
 primary_region = "iad"
 
 [build]
