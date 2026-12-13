@@ -134,12 +134,12 @@ button.rc.on{background:rgba(242,201,76,.18);border-color:var(--acc)}
       <h3>Play with friends</h3>
       <div id="mpMain">
         <div class="ctl"><label for="nick" style="color:var(--dim)">Your name</label><input id="nick" maxlength="18" autocomplete="off" spellcheck="false"></div>
-        <h4>Through Claude</h4>
+        <h4 id="mpOnH">Through Claude</h4>
         <p class="note" id="mpNote">Looking for other captains…</p>
         <div id="mpClaude" hidden><div class="ctl"><button id="mpHost">Host a game</button></div><div id="mpGames"></div></div>
-        <h4>Anyone, no account needed</h4>
+        <div id="mpDirect"><h4>Anyone, no account needed</h4>
         <p class="note">Connect browsers directly: the host makes an invite code, you send it to your friend in any chat, and they send a reply code back.</p>
-        <div class="ctl"><button id="dHost">Host with invite codes</button><button id="dJoin">Join with an invite code</button></div>
+        <div class="ctl"><button id="dHost">Host with invite codes</button><button id="dJoin">Join with an invite code</button></div></div>
       </div>
       <div id="mpLobby" hidden></div>
       <div id="mpInv" hidden></div>
@@ -1669,6 +1669,41 @@ class DGuest{
   leave(){if(this.dc)dSend(this.dc,{t:'bye'});try{this.pc&&this.pc.close()}catch(e){}return Promise.resolve()}
 }
 addEventListener('pagehide',()=>{if(NET.direct&&NET.game instanceof DGuest&&NET.game.dc)dSend(NET.game.dc,{t:'bye'})});
+// ---- game server (WebSocket) transport, used when the page is served by server.js
+class WSRoom{
+  constructor(hub,name){this.hub=hub;this.name=name;this.map=new Map();this.mine={};this.fns=[];this.ons={};this.ready=null}
+  peers(){return[...this.map].map(([peer,presence])=>({peer,presence:peer===this.hub.id?this.mine:presence,sameTab:peer===this.hub.id}))}
+  fire(joined,left){const ch={peers:this.peers(),joined,left};for(const f of this.fns)try{f(ch)}catch(e){console.error(e)}}
+  onPeers(f){this.fns.push(f)}on(topic,f){(this.ons[topic]=this.ons[topic]||[]).push(f)}
+  presence(patch){Object.assign(this.mine,patch);this.hub.send({t:'pres',room:this.name,p:this.mine});return Promise.resolve()}
+  emit(topic,data){this.hub.send({t:'emit',room:this.name,topic,data});return Promise.resolve()}
+  join(name){return this.hub.join(name)}
+  leave(){this.hub.send({t:'leave',room:this.name});this.hub.rooms.delete(this.name);return Promise.resolve()}
+}
+class WSHub{
+  constructor(url){this.url=url;this.ws=null;this.id=null;this.rooms=new Map();this.tries=0}
+  connect(){return new Promise(res=>{let ws,done=false;const fin=v=>{if(!done){done=true;res(v)}};
+    try{ws=new WebSocket(this.url)}catch(e){return fin(false)}this.ws=ws;const t=setTimeout(()=>{fin(false);if(!this.id){this.ws=null;try{ws.close()}catch(x){}}},12000);
+    ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}if(m.t==='hello'){this.id=m.id;this.tries=0;clearTimeout(t);
+        for(const r of this.rooms.values()){r.map.clear();this.send({t:'join',room:r.name});if(Object.keys(r.mine).length)this.send({t:'pres',room:r.name,p:r.mine})}fin(true);return}
+      this.onMsg(m)};
+    ws.onclose=()=>{clearTimeout(t);fin(false);if(this.ws!==ws||!this.id)return;for(const r of this.rooms.values()){const left=[...r.map.keys()].filter(k=>k!==this.id).map(peer=>({peer}));r.map.clear();if(left.length)r.fire([],left)}
+      const d=Math.min(15000,1000*2**this.tries++);setTimeout(()=>{if(this.ws===ws)this.connect()},d)};
+    ws.onerror=()=>{}})}
+  async start(){for(let i=0;;i++){if(await this.connect())return true;if(i===1)setNote('Still trying to reach the game server…');await new Promise(r=>setTimeout(r,2500))}}
+  send(m){if(this.ws&&this.ws.readyState===1)this.ws.send(JSON.stringify(m))}
+  join(name){let r=this.rooms.get(name);if(r)return r.ready||Promise.resolve(r);r=new WSRoom(this,name);this.rooms.set(name,r);
+    r.ready=new Promise((res,rej)=>{r.res=res;setTimeout(()=>rej(new Error('timeout')),8000)});this.send({t:'join',room:name});return r.ready}
+  onMsg(m){const r=this.rooms.get(m.room);if(!r)return;
+    if(m.t==='peers'){r.map=new Map((m.peers||[]).map(([id,p])=>[id,p||{}]));r.fire(r.peers().filter(p=>!p.sameTab),[]);if(r.res){r.res(r);r.res=null}}
+    else if(m.t==='pj'){r.map.set(m.peer,m.p||{});r.fire([{peer:m.peer}],[])}
+    else if(m.t==='pl'){if(r.map.delete(m.peer))r.fire([],[{peer:m.peer}])}
+    else if(m.t==='pp'){if(m.peer===this.id)return;r.map.set(m.peer,m.p||{});r.fire([],[])}
+    else if(m.t==='ev'){const fs=r.ons[m.topic];if(fs)for(const f of fs)try{f({peer:m.peer,data:m.data})}catch(e){console.error(e)}}}
+}
+async function wsRoom(){if(!/^https?:$/.test(location.protocol)||typeof WebSocket==='undefined')return null;
+  const hub=new WSHub((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  await hub.start();try{return await hub.join('lobby')}catch(e){return null}}
 function dMsg(t){const m=$('#dMsg');if(m)m.textContent=t}
 function renderInv(){const box=$('#mpInv');const on=NET.direct&&(NET.mode==='lobby-host'||NET.mode==='lobby-guest');box.hidden=!on;if(!on){box.innerHTML='';box.dataset.k='';return}
   const k=NET.mode;if(box.dataset.k===k)return;box.dataset.k=k;
@@ -1747,8 +1782,8 @@ function onGamePeers(ch){
       if(!sl&&NET.mode==='lobby-host'&&NET.slots.length<4){const used=NET.slots.map(x=>x.crown);sl={peer:pr.peer,nm:cleanName(pp.nm),crown:[0,1,2,3].find(c=>!used.includes(c)),tok:pp.tok};NET.slots.push(sl);changed=true}
       if(sl&&sl.peer!==pr.peer){sl.peer=pr.peer;changed=true}
       if(sl&&sl.gone){sl.gone=false;changed=true;if(NET.mode==='host'&&S.players[sl.crown].alive){S.players[sl.crown].ai=false;notifyAll(`${sl.nm} is back in command of ${CROWNS[sl.crown].name}.`,CROWNS[sl.crown].css)}}
-      if(sl&&NET.mode==='host'&&Array.isArray(pp.cmd)){const last=NET.lastSeq[pr.peer]||0;let mx=last;
-        for(const c of pp.cmd.slice().sort((a,b)=>a.s-b.s))if(c&&c.s>last){hostCmd(sl.crown,c);mx=Math.max(mx,c.s)}NET.lastSeq[pr.peer]=mx}}
+      if(sl&&NET.mode==='host'&&Array.isArray(pp.cmd)){const last=NET.lastSeq[sl.tok||pr.peer]||0;let mx=last;
+        for(const c of pp.cmd.slice().sort((a,b)=>a.s-b.s))if(c&&c.s>last){hostCmd(sl.crown,c);mx=Math.max(mx,c.s)}NET.lastSeq[sl.tok||pr.peer]=mx}}
     for(const pr of ch.left){const sl=NET.slots.find(x=>x.peer===pr.peer);if(!sl||sl.crown===LOCAL)continue;
       if(NET.mode==='lobby-host'){NET.slots.splice(NET.slots.indexOf(sl),1);changed=true}
       else if(!sl.gone){sl.gone=true;if(S.players[sl.crown].alive){S.players[sl.crown].ai=true;notifyAll(`${sl.nm} has left. The AI takes command of ${CROWNS[sl.crown].name}.`,CROWNS[sl.crown].css)}}}
@@ -1860,9 +1895,12 @@ function netStatus(){const el=$('#net');if(NET.mode!=='host'&&NET.mode!=='guest'
 (async()=>{
   let nick='';try{nick=localStorage.getItem('nw-nick')||''}catch(e){}$('#nick').value=nick||'Captain '+(Math.random()*90+10|0);
   $('#nick').addEventListener('change',()=>{try{localStorage.setItem('nw-nick',myName())}catch(e){}if(NET.mode==='lobby-host'){NET.slots[0].nm=myName();hostPublish();renderLobby()}});
-  if(!window.claude||typeof window.claude.use!=='function'){setNote('Needs this page opened in Claude by signed-in players. Use invite codes below instead.');return}
-  let room=null;try{room=await window.claude.use('room')}catch(e){}
-  if(!room){setNote('Not available in this view (players must be signed in to Claude). Use invite codes below instead.');return}
+  if(typeof RTCPeerConnection==='undefined')$('#mpDirect').hidden=true;
+  let room=null;
+  if(!window.claude||typeof window.claude.use!=='function'){$('#mpOnH').textContent='Online';setNote('Connecting to the game server…');room=await wsRoom();
+    if(!room){setNote(/^https?:$/.test(location.protocol)?'Could not reach the game server. Reload the page to try again.':'Online games need this page served by the game server.');return}}
+  else{try{room=await window.claude.use('room')}catch(e){}
+    if(!room){setNote('Not available in this view (players must be signed in to Claude).');return}}
   NET.room=room;$('#mpClaude').hidden=false;setNote('');
   room.onPeers(()=>{if(NET.mode==='solo')renderLobby()},()=>{});renderLobby();
 })();
