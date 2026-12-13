@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>New World</title>
+<meta name="claude:search" content="A browser real-time strategy game in low-poly 3D, set in the 16th century. Four rival crowns land on a randomly generated island, gather food, wood, stone and gold, build houses, farms and outposts, and trade or ally with fictional indigenous nations. Similar to colonial-era RTS and 4X games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f3eee2;--dim:#b9c4bd;--panel:rgba(16,30,26,.88);--line:rgba(255,255,255,.13);--acc:#f2c94c;--btn:#24423a;--btnh:#2f574c}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1c18;color:var(--ink);font:15px/1.4 "Alegreya Sans",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover:not(:disabled){background:var(--btnh)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.hud{position:fixed;z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(6px)}
+#top{top:10px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:6px 12px}
+#top .brand{font:800 17px Cinzel,serif;letter-spacing:.02em;margin-right:4px}
+.r{display:flex;gap:6px;align-items:center;font-weight:700;font-variant-numeric:tabular-nums}
+.r i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.r span{color:var(--dim);font-weight:500}
+#top .sp{flex:1}
+#top button{min-height:34px;padding:4px 10px}
+#rivals{top:66px;right:10px;padding:8px 12px;font-size:14px;min-width:190px}
+#rivals h4,#panel h3{margin:0 0 4px;font:700 15px Cinzel,serif}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+#panel{left:10px;bottom:10px;width:min(440px,calc(100vw - 168px));padding:12px 14px}
+#panel p{margin:2px 0 8px;color:var(--dim)}
+#panel .acts{display:flex;flex-wrap:wrap;gap:6px}
+#panel .acts button{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;text-align:left}
+#panel .acts small{color:var(--dim);font-size:13px}
+.bar{height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;margin:4px 0}
+.bar b{display:block;height:100%;background:var(--acc)}
+.x{float:right;min-height:30px;padding:2px 9px}
+#mm{right:10px;bottom:10px;padding:5px;line-height:0}
+#mini{width:180px;height:180px;border-radius:8px;cursor:pointer;image-rendering:pixelated;touch-action:none}
+#zoom{position:fixed;z-index:2;right:204px;bottom:12px;display:flex;flex-direction:column;gap:6px}
+#zoom button{width:44px;height:44px;padding:0;font-size:22px;background:var(--panel)}
+#log{position:fixed;z-index:2;left:10px;top:70px;display:flex;flex-direction:column;gap:6px;max-width:min(420px,60vw);pointer-events:none}
+#log div{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:8px;padding:6px 10px;font-size:14px;transition:opacity .6s}
+#selbox{position:fixed;z-index:3;border:1px solid #fff;background:rgba(255,255,255,.12);pointer-events:none;display:none}
+#hint{position:fixed;z-index:2;left:50%;top:66px;transform:translateX(-50%);padding:6px 14px;font-size:14px;text-align:center;max-width:calc(100vw - 40px)}
+#start{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at center,rgba(8,20,18,.15),rgba(8,20,18,.75))}
+#start .card{width:min(560px,100%);background:rgba(14,28,24,.9);border:1px solid var(--line);border-radius:16px;padding:26px 28px}
+#start h1{font:800 clamp(38px,8vw,56px)/1.02 Cinzel,serif;margin:0}
+#start .sub{font-size:18px;color:var(--acc);margin:6px 0 14px}
+#start p{margin:0 0 10px;color:var(--dim)}
+#start ul{margin:6px 0 16px;padding-left:18px;color:var(--dim);font-size:14px}
+#start .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#start input{font:16px "Alegreya Sans",sans-serif;background:#0b1714;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:150px;min-height:40px}
+#start .go{background:#b8432f;border-color:#d4644d;font-weight:700}
+#start .go:hover{background:#cc5039}
+.crowns{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 12px;font-size:14px}
+#help{right:10px;top:66px;padding:12px 16px;max-width:340px;font-size:14px;display:none;z-index:4}
+#help h4{margin:0 0 6px;font:700 15px Cinzel,serif}
+#help ul{margin:0;padding-left:16px}
+@media(max-width:640px){#mini{width:120px;height:120px}#zoom{right:142px}#panel{width:calc(100vw - 150px);font-size:14px}#rivals{display:none}#top{gap:4px 10px}#top .brand{display:none}}
+@media(prefers-reduced-motion:reduce){#log div{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="start">
+  <div class="card">
+    <h1>New World</h1>
+    <div class="sub">1532 · Four crowns, one uncharted island</div>
+    <p>Your expedition has landed. Gather, build and expand across the island. The peoples who already live here may become trading partners and allies, or they may refuse to deal with you.</p>
+    <div class="crowns" id="crownlist"></div>
+    <ul>
+      <li>Drag a box to select settlers, or click one. Right-click trees, berries, stone or gold to gather.</li>
+      <li>WASD or arrow keys pan, Q/E rotate, mouse wheel zooms. Right-drag rotates, middle-drag pans.</li>
+      <li>Touch: drag to pan, pinch to zoom, tap to select, then tap a target.</li>
+    </ul>
+    <div class="ctl">
+      <label for="seed" style="color:var(--dim)">Island seed</label>
+      <input id="seed" autocomplete="off" spellcheck="false">
+      <button id="reroll">New island</button>
+      <button id="begin" class="go">Begin expedition</button>
+    </div>
+  </div>
+</div>
+
+<div id="top" class="hud" hidden>
+  <span class="brand">New World</span>
+  <span class="r"><i style="background:#e46a4f"></i><span>Food</span> <b id="r-food">0</b></span>
+  <span class="r"><i style="background:#b07a45"></i><span>Wood</span> <b id="r-wood">0</b></span>
+  <span class="r"><i style="background:#c4beb3"></i><span>Stone</span> <b id="r-stone">0</b></span>
+  <span class="r"><i style="background:#f2c94c"></i><span>Gold</span> <b id="r-gold">0</b></span>
+  <span class="r"><span>Pop</span> <b id="r-pop">0</b></span>
+  <span class="r"><b id="r-date">Spring 1532</b></span>
+  <span class="sp"></span>
+  <button id="idle">Idle: <b id="r-idle">0</b></button>
+  <button id="pause">Pause</button>
+  <button id="helpb">Help</button>
+</div>
+<div id="rivals" class="hud" hidden></div>
+<div id="help" class="hud">
+  <h4>Controls</h4>
+  <ul>
+    <li>Left-click or drag a box: select. Shift adds to the selection.</li>
+    <li>Right-click: gather, build, farm, move or visit.</li>
+    <li>With settlers selected: 1 House, 2 Farm, 3 Storehouse, 4 Outpost.</li>
+    <li>T trains a settler at the selected town center.</li>
+    <li>Space: home. Period key: next idle settler. P: pause. Esc: cancel.</li>
+    <li>Click a village to trade, give gifts or propose an alliance. Each nation allies with only one crown.</li>
+  </ul>
+</div>
+<div id="log"></div>
+<div id="hint" class="hud" hidden></div>
+<div id="panel" class="hud" hidden></div>
+<div id="mm" class="hud" hidden><canvas id="mini" width="128" height="128"></canvas></div>
+<div id="zoom" hidden><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+<div id="selbox"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ================= constants =================
+const N=128,CELL=2,W=N*CELL,HALF=W/2,VN=N+1,SEA=.3;
+const T_WATER=0,T_BEACH=1,T_LAND=2,T_FOREST=3,T_HILL=4,T_MOUNT=5;
+const RES=['food','wood','stone','gold'];
+const RNAME={food:'Food',wood:'Wood',stone:'Stone',gold:'Gold'};
+const RCOL={food:'#e46a4f',wood:'#b07a45',stone:'#c4beb3',gold:'#f2c94c'};
+const GATHER={food:.9,wood:.7,stone:.45,gold:.45},FARM_RATE=.6,CARRY=10;
+const CROWNS=[
+  {name:'Castavia',color:0xc8372d,css:'#d4473c'},
+  {name:'Albrenn',color:0x2f62c0,css:'#4a7fe0'},
+  {name:'Valmont',color:0xe2b526,css:'#e8c23e'},
+  {name:'Nordhavn',color:0x7d3fa8,css:'#a066cc'},
+];
+const NATIONS=[
+  {name:'Oyelan',title:'River Confederacy',about:'Canoe builders who trade along the rivers and coasts.',sells:'food',wants:'wood',give:60,color:0x2fa39a,css:'#3bb8ad',tunic:0x2f7f78},
+  {name:'Kesh',title:'Highland Nation',about:'Miners and smiths who hold the high passes.',sells:'gold',wants:'food',give:30,color:0xc0702e,css:'#d4843e',tunic:0x9a5a2c},
+  {name:'Ashwen',title:'Forest People',about:'Hunters and quarrymen who know every trail in the deep woods.',sells:'stone',wants:'wood',give:45,color:0x7aa23a,css:'#8fbb48',tunic:0x5f7a32},
+];
+const BLD={
+  tc:{name:'Outpost',full:'Town Center',size:3,cost:{wood:300,stone:120,gold:50},time:45,pop:10,drop:true,key:'4',desc:'New town center to claim land'},
+  house:{name:'House',size:2,cost:{wood:40},time:12,pop:5,key:'1',desc:'+5 population'},
+  farm:{name:'Farm',size:3,cost:{wood:60},time:12,key:'2',desc:'Endless food, one farmer'},
+  store:{name:'Storehouse',size:2,cost:{wood:80},time:16,drop:true,key:'3',desc:'Drop-off for all goods'},
+};
+const SETTLER={cost:{food:50},time:10};
+const POP_MAX=80,TERR=26;
+
+// ================= rng & noise =================
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function noise2(rand){
+  const p=[...Array(256).keys()];
+  for(let i=255;i>0;i--){const j=Math.floor(rand()*(i+1));[p[i],p[j]]=[p[j],p[i]]}
+  const P=new Uint8Array(512);for(let i=0;i<512;i++)P[i]=p[i&255];
+  const Gv=new Float32Array(256);for(let i=0;i<256;i++)Gv[i]=rand();
+  const f=t=>t*t*(3-2*t);
+  return(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,X=xi&255,Y=yi&255;
+    const a=Gv[P[P[X]+Y]],b=Gv[P[P[X+1]+Y]],c=Gv[P[P[X]+Y+1]],d=Gv[P[P[X+1]+Y+1]],u=f(xf),v=f(yf);
+    return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+}
+function fbm(n,x,y,o){let s=0,a=.5,fr=1,t=0;for(let i=0;i<o;i++){s+=a*n(x*fr,y*fr);t+=a;a*=.5;fr*=2.03}return s/t}
+
+// ================= three setup =================
+const canvas=$('#c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+const SKY=0xa8d4e2;scene.background=new THREE.Color(SKY);scene.fog=new THREE.Fog(SKY,300,820);
+const camera=new THREE.PerspectiveCamera(45,1,1,1800);
+scene.add(new THREE.HemisphereLight(0xe2f2ff,0x6b5a3a,.72));
+const sun=new THREE.DirectionalLight(0xfff0d6,.95);
+sun.position.set(90,170,60);sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-150,right:150,top:150,bottom:-150,near:10,far:480});
+sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0006;scene.add(sun);
+const MAT=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.92,metalness:0});
+let world=new THREE.Group();scene.add(world);
+
+function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+// ---------- geometry helpers ----------
+const G={
+  box:(w,h,d,x=0,y=0,z=0)=>new THREE.BoxGeometry(w,h,d).translate(x,y,z),
+  cyl:(rt,rb,h,s,x=0,y=0,z=0)=>new THREE.CylinderGeometry(rt,rb,h,s).translate(x,y,z),
+  cone:(r,h,s,x=0,y=0,z=0)=>new THREE.ConeGeometry(r,h,s).translate(x,y,z),
+  pyr:(r,h,x=0,y=0,z=0)=>new THREE.ConeGeometry(r,h,4).rotateY(Math.PI/4).translate(x,y,z),
+  ico:(r,x=0,y=0,z=0)=>new THREE.IcosahedronGeometry(r,0).translate(x,y,z),
+  dod:(r,x=0,y=0,z=0)=>new THREE.DodecahedronGeometry(r,0).translate(x,y,z),
+  oct:(r,x=0,y=0,z=0)=>new THREE.OctahedronGeometry(r,0).translate(x,y,z),
+  sph:(r,x=0,y=0,z=0)=>new THREE.SphereGeometry(r,6,4).translate(x,y,z),
+  gable(w,h,d,x=0,y=0,z=0){ // ridge along x
+    const a=[-w/2,0,-d/2],b=[w/2,0,-d/2],c=[w/2,0,d/2],e=[-w/2,0,d/2],f=[-w/2,h,0],g=[w/2,h,0];
+    const tri=[a,f,g,a,g,b,e,c,g,e,g,f,a,e,f,b,g,c].flat();
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(tri,3));
+    geo.computeVertexNormals();return geo.translate(x,y,z)},
+};
+function merge(list){
+  const pos=[],nor=[],col=[],c=new THREE.Color();
+  for(const [g0,hex] of list){const g=g0.index?g0.toNonIndexed():g0;c.set(hex);
+    const p=g.attributes.position.array,q=g.attributes.normal.array;
+    for(let i=0;i<p.length;i+=3){pos.push(p[i],p[i+1],p[i+2]);nor.push(q[i],q[i+1],q[i+2]);col.push(c.r,c.g,c.b)}}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  return g;
+}
+const dark=(hex,k)=>new THREE.Color(hex).multiplyScalar(k).getHex();
+
+// ---------- static meshes (kept across islands) ----------
+const TREE_GEO=[
+  merge([[G.cyl(.16,.24,1.2,5,0,.6,0),0x6b4a2b],[G.cone(1.25,2.2,6,0,2.0,0),0x2f6b34],[G.cone(.9,1.7,6,0,3.0,0),0x3a7d3c]]),
+  merge([[G.cyl(.18,.26,1.5,5,0,.75,0),0x6b4a2b],[G.ico(1.25,0,2.4,0),0x5c9a3a],[G.ico(.8,.5,3.0,.2),0x6aa844]]),
+  merge([[G.cyl(.1,.17,3.2,5,0,1.6,0).rotateZ(.12),0x8a6a45],[G.cone(1.7,.55,7,.2,3.25,0),0x4f9b3e],[G.cone(1.1,.5,7,.2,3.55,0),0x63ad48]]),
+];
+const ROCK_GEO=merge([[G.dod(1,0,.45,0),0x8f8b84],[G.dod(.6,.85,.25,.35),0x7f7b74],[G.dod(.45,-.6,.2,-.5),0x9a968e]]);
+const GOLD_GEO=merge([[G.dod(1,0,.45,0),0x7d7160],[G.dod(.55,.8,.25,.35),0x6d6252],[G.oct(.32,.35,1.05,.25),0xf2c230],[G.oct(.26,-.4,.85,-.35),0xf5cf4a],[G.oct(.22,.9,.55,.4),0xe8b520]]);
+const BERRY_GEO=merge([[G.ico(.85,0,.7,0),0x3d7a2c],[G.ico(.55,.6,.5,.3),0x467f30],[G.sph(.17,.45,1.05,.5),0xc2263a],[G.sph(.15,-.5,.95,.45),0xc2263a],[G.sph(.16,.15,1.35,-.4),0xd02f45],[G.sph(.14,.85,.6,-.3),0xc2263a]]);
+const CARRY_GEO=new THREE.BoxGeometry(.4,.4,.3);
+const CARRY_MAT=Object.fromEntries(RES.map(r=>[r,new THREE.MeshStandardMaterial({color:RCOL[r],flatShading:true})]));
+const RING_GEO=new THREE.RingGeometry(.55,.72,24).rotateX(-Math.PI/2);
+const RING_MAT=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false});
+
+// water & deep sea
+const waterGeo=new THREE.PlaneGeometry(1600,1600,80,80).rotateX(-Math.PI/2);
+const waterBase=waterGeo.attributes.position.array.slice();
+const water=new THREE.Mesh(waterGeo,new THREE.MeshStandardMaterial({color:0x2a8fb8,transparent:true,opacity:.8,flatShading:true,roughness:.35,metalness:.1}));
+water.receiveShadow=true;scene.add(water);
+const deep=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x1b5a73}));
+deep.position.y=-15;scene.add(deep);
+
+// ================= game state =================
+let M=null,S=null,NID=1;
+const inb=(i,j)=>i>=0&&j>=0&&i<N&&j<N;
+const cellOf=(x,z)=>[Math.floor((x+HALF)/CELL),Math.floor((z+HALF)/CELL)];
+const cellC=(i,j)=>[(i+.5)*CELL-HALF,(j+.5)*CELL-HALF];
+const passable=(i,j)=>inb(i,j)&&M.walk[j*N+i]===1&&!M.blocked[j*N+i];
+const dist=(ax,az,bx,bz)=>Math.hypot(ax-bx,az-bz);
+function heightAt(x,z){
+  let gx=(x+HALF)/CELL,gz=(z+HALF)/CELL;
+  if(gx<0||gz<0||gx>=N||gz>=N)return -15;
+  const i=Math.floor(gx),j=Math.floor(gz),fx=gx-i,fz=gz-j,H=M.H;
+  const a=H[j*VN+i],b=H[j*VN+i+1],c=H[(j+1)*VN+i],d=H[(j+1)*VN+i+1];
+  return a*(1-fx)*(1-fz)+b*fx*(1-fz)+c*(1-fx)*fz+d*fx*fz;
+}
+const groundY=(x,z)=>Math.max(heightAt(x,z),0);
+
+// ================= island generation =================
+function genMap(seed){
+  const rand=rng(hashStr(seed)),n1=noise2(rand),n2=noise2(rand),n3=noise2(rand),n4=noise2(rand);
+  const HN=new Float32Array(VN*VN),H=new Float32Array(VN*VN);
+  const ox=rand()*100,oz=rand()*100;
+  for(let j=0;j<VN;j++)for(let i=0;i<VN;i++){
+    const nx=i/N*2-1,nz=j/N*2-1;
+    const wx=nx+(n3(nx*1.7+ox,nz*1.7)-.5)*.6,wz=nz+(n3(nx*1.7,nz*1.7+oz)-.5)*.6;
+    const d=Math.hypot(wx,wz);
+    const e=fbm(n1,nx*2.6+ox,nz*2.6+oz,5);
+    let h=.5+(e-.5)*1.0+.15-d*d*.6-d*.08;
+    const r=1-Math.abs(fbm(n2,nx*2.2+oz,nz*2.2+ox,4)*2-1);
+    h+=Math.max(0,r-.7)*1.6*Math.max(0,1-d*1.5);
+    HN[j*VN+i]=h;
+  }
+  // normalise: ~40% land, then lowland/hills/mountains by height rank so every seed is playable
+  const sorted=Float32Array.from(HN).sort(),thr=sorted[Math.floor(sorted.length*.6)];
+  const land=sorted.subarray(Math.floor(sorted.length*.6)),rank=h=>{let lo=0,hi=land.length;while(lo<hi){const m=(lo+hi)>>1;if(land[m]<h)lo=m+1;else hi=m}return lo/land.length};
+  for(let k=0;k<HN.length;k++){const h=HN[k];
+    if(h<thr)HN[k]=SEA-(thr-h);
+    else{const r=rank(h);HN[k]=r<.6?SEA+r/.6*.3:r<.85?.6+(r-.6)/.25*.12:.72+(r-.85)/.15*.23}
+    const v=HN[k];H[k]=v>=SEA?Math.pow(v-SEA,1.3)*62:Math.max((v-SEA)*45,-15)}
+  const type=new Uint8Array(N*N),walk=new Uint8Array(N*N),moist=new Float32Array(N*N);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const ks=[j*VN+i,j*VN+i+1,(j+1)*VN+i,(j+1)*VN+i+1];
+    let avg=0,mn=1e9,mx=-1e9;for(const k of ks){avg+=HN[k]/4;mn=Math.min(mn,H[k]);mx=Math.max(mx,H[k])}
+    const m=fbm(n4,i/N*5+ox,j/N*5+oz,4);moist[j*N+i]=m;
+    const t=avg<SEA?T_WATER:avg<.335?T_BEACH:avg<.6?(m>.53?T_FOREST:T_LAND):avg<.72?T_HILL:T_MOUNT;
+    type[j*N+i]=t;
+    if(t>=T_BEACH&&t<=T_HILL&&mx-mn<4.2&&mn>.05)walk[j*N+i]=1;
+  }
+  // keep only the largest walkable landmass
+  const comp=new Int32Array(N*N).fill(-1);let best=-1,bestN=0,cid=0;
+  for(let s=0;s<N*N;s++){if(!walk[s]||comp[s]>=0)continue;const st=[s];comp[s]=cid;let n=0;
+    while(st.length){const c=st.pop();n++;const ci=c%N,cj=c/N|0;
+      for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){const ni=ci+di,nj=cj+dj;if(!inb(ni,nj))continue;const k=nj*N+ni;if(walk[k]&&comp[k]<0){comp[k]=cid;st.push(k)}}}
+    if(n>bestN){bestN=n;best=cid}cid++}
+  for(let s=0;s<N*N;s++)if(walk[s]&&comp[s]!==best)walk[s]=2; // 2 = land, but off the main island
+  return{seed,rand,HN,H,type,walk,moist,blocked:new Uint8Array(N*N),explored:new Uint8Array(N*N),nodesAt:new Map(),exploredDirty:true};
+}
+function footOK(i0,j0,s,margin=0,maxRange=2.6){
+  for(let j=j0-margin;j<j0+s+margin;j++)for(let i=i0-margin;i<i0+s+margin;i++)if(!passable(i,j))return false;
+  let mn=1e9,mx=-1e9;
+  for(let j=j0;j<=j0+s;j++)for(let i=i0;i<=i0+s;i++){const h=M.H[j*VN+i];mn=Math.min(mn,h);mx=Math.max(mx,h)}
+  return mx-mn<maxRange&&mn>.25;
+}
+function findSpot(cx,cz,size,rmax,margin){
+  const [ci,cj]=cellOf(cx,cz);let best=null,bd=1e9;
+  for(let dj=-rmax;dj<=rmax;dj++)for(let di=-rmax;di<=rmax;di++){
+    const d=di*di+dj*dj;if(d>=bd)continue;const i0=ci+di-(size>>1),j0=cj+dj-(size>>1);
+    if(footOK(i0,j0,size,margin)){best=[i0,j0];bd=d}}
+  return best;
+}
+
+// ================= mesh builders =================
+function buildTerrain(){
+  const pos=new Float32Array(N*N*18),col=new Float32Array(N*N*18),c=new THREE.Color();let p=0;
+  const vx=i=>i*CELL-HALF,{H,HN}=M;
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const quad=[[i,j],[i,j+1],[i+1,j],[i+1,j],[i,j+1],[i+1,j+1]];
+    for(let t=0;t<2;t++){
+      const tri=quad.slice(t*3,t*3+3);let hs=0,mn=1e9,mx=-1e9;
+      for(const [a,b] of tri){const k=b*VN+a;hs+=HN[k]/3;mn=Math.min(mn,H[k]);mx=Math.max(mx,H[k])}
+      const m=M.moist[j*N+i],slope=mx-mn,jit=((Math.sin(i*12.9898+j*78.233+t*37.7)*43758.5453)%1+1)%1;
+      if(hs<SEA){c.set(0xd9c48f).lerp(new THREE.Color(0x4f7f78),Math.min(1,(SEA-hs)*6))}
+      else if(hs<.335)c.set(0xe8d59c);
+      else if(slope>3.2&&hs>.45)c.set(0x8d877e);
+      else if(hs<.6)c.set(m>.53?0x4a7a33:0x6fa443).lerp(new THREE.Color(0x93a956),Math.max(0,(hs-.48)*2.5));
+      else if(hs<.72)c.set(0x99945c);
+      else c.set(hs>.86?0xbdb8b0:0x8f8a84);
+      c.multiplyScalar(.95+jit*.1);
+      for(const [a,b] of tri){const k=b*VN+a;pos[p]=vx(a);pos[p+1]=H[k];pos[p+2]=vx(b);col[p]=c.r;col[p+1]=c.g;col[p+2]=c.b;p+=3}
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));
+  g.computeVertexNormals();
+  const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.96}));
+  mesh.receiveShadow=true;mesh.castShadow=true;world.add(mesh);
+}
+function bldGeo(kind,owner){
+  const t=CROWNS[owner].color,roof=dark(t,.78);
+  if(kind==='tc')return merge([
+    [G.box(6,3,6,0,-1.1,0),0x8a8070],[G.box(5,2.8,5,0,1.4,0),0xdccfb2],[G.box(5.2,.25,5.2,0,.15,0),0x7a6a55],
+    [G.pyr(3.95,2.1,0,3.85,0),0x7a4a2c],[G.box(1.7,5.4,1.7,1.85,2.7,1.85),0xbcae92],[G.pyr(1.45,1.5,1.85,6.15,1.85),roof],
+    [G.cyl(.06,.06,2.4,4,1.85,7.4,1.85),0x333333],[G.box(1.2,.75,.06,2.48,8.15,1.85),t],[G.box(1.1,1.7,.12,-.6,.85,2.52),0x5a3a22],
+    [G.box(.7,.7,.1,1.2,1.9,2.52),0x3b4a52],[G.box(.7,.7,.1,-2.52,1.9,0).rotateY(0),0x3b4a52]]);
+  if(kind==='house')return merge([
+    [G.box(3.4,3,3.4,0,-1.2,0),0x8a8070],[G.box(3,2,3.2,0,1,0),0xe8dcc0],[G.box(3.1,.18,3.3,0,.09,0),0x6b4a2b],
+    [G.gable(3.6,1.5,3.9,0,2,0),roof],[G.box(.5,1.2,.5,.9,2.8,.6),0x8a7d6b],[G.box(.8,1.3,.1,0,.65,1.62),0x5a3a22],[G.box(.55,.55,.1,-.9,1.2,1.62),0x3b4a52]]);
+  if(kind==='store')return merge([
+    [G.box(3.6,3,3.6,0,-1.2,0),0x8a8070],[G.box(3.2,2.2,3.2,0,1.1,0),0x8b5a33],[G.gable(3.6,1.4,3.8,0,2.2,0),0x6e4a2a],
+    [G.box(1.4,1.6,.12,0,.8,1.62),0x3e2a18],[G.box(.7,.7,.7,1.4,.35,2.2),0xa0703e],[G.box(.6,.6,.6,.7,.3,2.3),0x9a6a3a],
+    [G.cyl(.05,.05,2,4,-1.4,3.2,1.4),0x333333],[G.box(.8,.5,.05,-.98,3.9,1.4),t]]);
+  if(kind==='farm'){const L=[[G.box(5.8,.6,5.8,0,-.22,0),0x6d5133]];
+    for(let k=0;k<5;k++)L.push([G.box(4.8,.35,.55,0,.2,-2+k),0x86b34a]);
+    for(const [x,z] of [[-2.8,-2.8],[2.8,-2.8],[-2.8,2.8],[2.8,2.8],[0,-2.8],[0,2.8],[-2.8,0],[2.8,0]])L.push([G.box(.15,.8,.15,x,.35,z),0x6b4a2b]);
+    L.push([G.box(5.6,.08,.08,0,.55,-2.8),0x7a5a3a],[G.box(5.6,.08,.08,0,.55,2.8),0x7a5a3a],[G.box(.08,.08,5.6,-2.8,.55,0),0x7a5a3a],[G.box(.08,.08,5.6,2.8,.55,0),0x7a5a3a]);
+    L.push([G.box(.6,.12,.06,2.8,.9,-2.8),t]);return merge(L)}
+}
+function shipGeo(owner){const t=CROWNS[owner].color;return merge([
+  [G.box(2.6,1.4,7,0,.1,0),0x6b4423],[G.box(2.3,1.1,1.8,0,1.2,-2.5),0x5a391d],[G.pyr(1.6,2,0,.1,3.9).rotateX(0),0x6b4423],
+  [G.cyl(.1,.13,7,5,0,4.2,.4),0x4a321c],[G.box(3.6,2.6,.08,0,4.6,.5),0xf0eadc],[G.box(.5,2.4,.1,0,4.6,.56),t],[G.box(3.2,.45,.1,0,4.9,.56),t],
+  [G.cyl(.08,.1,4.5,5,0,2.8,-2.2),0x4a321c],[G.box(2,1.5,.08,0,3.6,-2.1),0xf0eadc]])}
+const geoCache={};
+function unitGeo(u){
+  const key=u.kind+(u.kind==='native'?u.vil:u.owner);if(geoCache[key])return geoCache[key];
+  let g;
+  if(u.kind==='settler')g=merge([[G.cyl(.3,.4,1,6,0,.5,0),CROWNS[u.owner].color],[G.box(.62,.15,.44,0,.62,0),0x5a3d24],[G.sph(.23,0,1.22,0),0xe9c4a0],[G.cyl(.44,.44,.05,8,0,1.42,0),0x4a3220],[G.cyl(.17,.22,.28,6,0,1.58,0),0x4a3220]]);
+  else g=merge([[G.cyl(.28,.38,1,6,0,.5,0),S.villages[u.vil].n.tunic],[G.sph(.23,0,1.2,0),0x9c6b47],[G.cyl(.25,.25,.09,6,0,1.32,0),0x2b1d14],[G.box(.08,.4,.08,.12,1.55,-.1),0xe8e0d0]]);
+  return geoCache[key]=g;
+}
+
+// ================= world population =================
+function newGame(seed){
+  // clear
+  world.traverse(o=>{if(o.geometry&&!o.geometry.userData.keep&&o.isMesh&&!TREE_GEO.includes(o.geometry)&&![ROCK_GEO,GOLD_GEO,BERRY_GEO,CARRY_GEO,RING_GEO].includes(o.geometry))o.geometry.dispose()});
+  scene.remove(world);world=new THREE.Group();scene.add(world);
+  for(const k in geoCache){geoCache[k].dispose();delete geoCache[k]}
+  M=genMap(seed);const rand=M.rand;
+  S={time:0,running:false,paused:false,units:[],buildings:[],nodes:[],villages:[],ships:[],sel:[],placing:null,
+     players:CROWNS.map((c,id)=>({id,...c,ai:id>0,res:{food:200,wood:250,stone:100,gold:50},aiT:id*.2,tradeT:35+id*11,met:id>0?60+id*25:1e9})),
+     supplyT:200,hudT:0,expT:0,mmT:0,idleIdx:0};
+  buildTerrain();
+  // starts
+  const a0=rand()*Math.PI*2,starts=[];
+  for(let k=0;k<4;k++){
+    const a=a0+k*Math.PI/2,dx=Math.cos(a),dz=Math.sin(a);let lastR=10;
+    for(let r=0;r<HALF;r++){const [i,j]=cellOf(dx*r,dz*r);if(inb(i,j)&&M.walk[j*N+i]===1)lastR=r}
+    let spot=null;for(let back=14;back<60&&!spot;back+=4)spot=findSpot(dx*(lastR-back),dz*(lastR-back),3,5,2);
+    if(!spot)spot=findSpot(dx*lastR*.5,dz*lastR*.5,3,25,1)||findSpot(0,0,3,60,0);
+    starts.push({spot,a,lastR});
+  }
+  // villages
+  for(let tries=0;tries<6000&&S.villages.length<3;tries++){
+    const i=rand()*N|0,j=rand()*N|0,t=M.type[j*N+i];if(M.walk[j*N+i]!==1||(t!==T_LAND&&t!==T_FOREST))continue;
+    const [x,z]=cellC(i,j),minS=tries<2000?52:tries<4000?44:36;
+    if(Math.hypot(x,z)>HALF*.7)continue;
+    if(starts.some(s=>{const [sx,sz]=cellC(s.spot[0]+1,s.spot[1]+1);return dist(x,z,sx,sz)<minS}))continue;
+    if(S.villages.some(v=>dist(x,z,v.x,v.z)<(tries<4000?46:36)))continue;
+    if(!footOK(i-2,j-2,5,0,6))continue;
+    S.villages.push({i,j,x,z,y:groundY(x,z),n:NATIONS[S.villages.length],rel:[50,50,50,50],disc:[false,false,false,false],ally:null});
+  }
+  for(const v of S.villages){const [ci,cj]=cellOf(v.x,v.z);
+    for(let dj=-5;dj<=5;dj++)for(let di=-5;di<=5;di++){if(di*di+dj*dj>20)continue;if(inb(ci+di,cj+dj))M.blocked[(cj+dj)*N+ci+di]=1}}
+  // town centers + settlers
+  starts.forEach((s,id)=>{
+    const b=makeBuilding('tc',id,s.spot[0],s.spot[1],true);
+    for(let k=0;k<5;k++){const ang=k/5*Math.PI*2;const [i,j]=nearestPassable(...cellOf(b.x+Math.cos(ang)*5,b.z+Math.sin(ang)*5),b.x,b.z)||cellOf(b.x,b.z+5);spawnUnit('settler',id,...cellC(i,j))}
+    // ship offshore
+    let r=s.lastR+12;const dx=Math.cos(s.a),dz=Math.sin(s.a);while(heightAt(dx*r,dz*r)>-2.5&&r<HALF+60)r+=3;
+    const ship=new THREE.Mesh(shipGeo(id),MAT);ship.position.set(dx*r,0,dz*r);ship.rotation.y=Math.atan2(dx,dz)+Math.PI/2;ship.castShadow=true;world.add(ship);S.ships.push(ship);
+  });
+  placeResources(rand);
+  buildVillages();
+  for(const p of S.players)p.tc=S.buildings.find(b=>b.owner===p.id);
+  drawMinimapBase();
+}
+function nodeOK(x,z,clear=9){
+  const [i,j]=cellOf(x,z);if(!inb(i,j)||M.walk[j*N+i]!==1||M.blocked[j*N+i])return false;
+  for(const b of S.buildings)if(dist(x,z,b.x,b.z)<clear)return false;
+  for(const v of S.villages)if(dist(x,z,v.x,v.z)<12)return false;
+  return true;
+}
+function placeResources(rand){
+  const L={pine:[],broad:[],palm:[],rock:[],gold:[],berry:[]};
+  const add=(list,x,z)=>{if(nodeOK(x,z,list===L.berry||list===L.gold||list===L.rock?7:9))list.push([x,z])};
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const t=M.type[j*N+i],[x0,z0]=cellC(i,j),r=rand(),jx=()=>x0+(rand()-.5)*CELL*.8,jz=()=>z0+(rand()-.5)*CELL*.8;
+    if(t===T_FOREST){if(r<.55)add(rand()<.6?L.pine:L.broad,jx(),jz())}
+    else if(t===T_LAND){if(r<.035)add(L.broad,jx(),jz());else if(r<.042)add(L.berry,jx(),jz())}
+    else if(t===T_BEACH){if(r<.045)add(L.palm,jx(),jz())}
+    else if(t===T_HILL){if(r<.05)add(L.rock,jx(),jz());else if(r<.09)add(L.pine,jx(),jz())}
+  }
+  // gold veins, more likely toward the middle
+  for(let c=0,tries=0;c<7&&tries<4000;tries++){
+    const i=rand()*N|0,j=rand()*N|0;if(M.walk[j*N+i]!==1)continue;const t=M.type[j*N+i];
+    if(t!==T_HILL&&!(tries>2500&&t===T_LAND))continue;const [x,z]=cellC(i,j);if(Math.hypot(x,z)>HALF*.7)continue;
+    for(let k=0;k<5;k++)add(L.gold,x+(rand()-.5)*7,z+(rand()-.5)*7);c++}
+  // a fair starting kit around every town center
+  for(const b of S.buildings){
+    const ring=(list,n,r0,r1,a,spread)=>{let made=0;for(let k=0;k<n*8&&made<n;k++){const ang=a+(rand()-.5)*spread,r=r0+rand()*(r1-r0);const x=b.x+Math.cos(ang)*r,z=b.z+Math.sin(ang)*r;
+      if(nodeOK(x,z,7)&&!list.some(q=>dist(q[0],q[1],x,z)<1.6)){list.push([x,z]);made++}}};
+    const a=rand()*Math.PI*2;
+    ring(L.berry,6,9,12,a,1);ring(L.broad,20,15,26,a+Math.PI,1.6);ring(L.rock,4,14,18,a+Math.PI/2,.6);ring(L.gold,3,16,20,a-Math.PI/2,.5);
+  }
+  const mk=(list,geo,type,amount,tint,sMin,sMax)=>{
+    if(!list.length)return;const im=new THREE.InstancedMesh(geo,MAT,list.length),d=new THREE.Object3D(),c=new THREE.Color();
+    im.userData.nodes=[];
+    list.forEach(([x,z],k)=>{d.position.set(x,heightAt(x,z)-.05,z);d.rotation.set(0,rand()*6.28,0);d.scale.setScalar(sMin+rand()*(sMax-sMin));d.updateMatrix();im.setMatrixAt(k,d.matrix);
+      c.setRGB(1,1,1).multiplyScalar(tint[0]+rand()*tint[1]);im.setColorAt(k,c);
+      const n={id:NID++,type,x,z,amount,max:amount,im,idx:k};S.nodes.push(n);im.userData.nodes.push(n);
+      const key=cellOf(x,z).join(',');if(!M.nodesAt.has(key))M.nodesAt.set(key,[]);M.nodesAt.get(key).push(n)});
+    im.castShadow=true;world.add(im);
+  };
+  mk(L.pine,TREE_GEO[0],'wood',120,[.85,.3],.8,1.35);mk(L.broad,TREE_GEO[1],'wood',120,[.85,.3],.8,1.3);mk(L.palm,TREE_GEO[2],'wood',100,[.9,.2],.85,1.2);
+  mk(L.rock,ROCK_GEO,'stone',300,[.9,.2],.9,1.3);mk(L.gold,GOLD_GEO,'gold',300,[.95,.1],.8,1.1);mk(L.berry,BERRY_GEO,'food',150,[.9,.2],.9,1.15);
+}
+function killNode(n){n.amount=0;const m=new THREE.Matrix4().makeScale(0,0,0);n.im.setMatrixAt(n.idx,m);n.im.instanceMatrix.needsUpdate=true;
+  const key=cellOf(n.x,n.z).join(','),arr=M.nodesAt.get(key);if(arr)arr.splice(arr.indexOf(n),1)}
+function buildVillages(){
+  S.villages.forEach((v,vi)=>{
+    const L=[[G.cyl(.25,.35,.3,6,0,.15,0),0x555048],[G.cone(.35,.9,5,0,.6,0),0xff8a2a],[G.cone(.18,.5,5,0,.6,0),0xffd25a]];
+    for(let k=0;k<7;k++){const a=k/7*Math.PI*2+.3,r=k===0?6.4:5.8,hx=Math.cos(a)*r,hz=Math.sin(a)*r,hy=heightAt(v.x+hx,v.z+hz)-v.y;
+      if(k===0){const g=G.box(4.6,1.7,2.4,0,0,0).rotateY(-a);L.push([g.translate(hx,hy+.85,hz),0x7d5c3c],[G.gable(4.8,1.3,2.8,0,0,0).rotateY(-a).translate(hx,hy+1.7,hz),0xc9a95c]);continue}
+      L.push([G.cyl(1.05,1.2,1.3,8,hx,hy+.65,hz),0x9b7650],[G.cone(1.55,1.6,8,hx,hy+2.1,hz),0xcfae62],[G.box(.6,.9,.1,0,0,0).rotateY(-a+Math.PI/2).translate(hx-Math.cos(a)*1.12,hy+.45,hz-Math.sin(a)*1.12),0x3a2818]);}
+    for(let k=0;k<3;k++){const a=k*2.1+1,hx=Math.cos(a)*2.8,hz=Math.sin(a)*2.8,hy=heightAt(v.x+hx,v.z+hz)-v.y;L.push([G.cyl(.06,.06,1.6,4,hx,hy+.8,hz),0x6b4a2b],[G.box(.9,.5,.04,hx+.45,hy+1.3,hz),v.n.color])}
+    v.mesh=new THREE.Mesh(merge(L),MAT);v.mesh.position.set(v.x,v.y,v.z);v.mesh.castShadow=true;v.mesh.receiveShadow=true;v.mesh.userData.vil=v;world.add(v.mesh);
+    const pts=[];for(let k=0;k<=96;k++){const a=k/96*Math.PI*2,x=v.x+Math.cos(a)*TERR,z=v.z+Math.sin(a)*TERR;pts.push(new THREE.Vector3(x,groundY(x,z)+.35,z))}
+    v.ring=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:v.n.color,transparent:true,opacity:.7}));world.add(v.ring);
+    for(let k=0;k<5;k++){const a=k*1.3;spawnUnit('native',-1,v.x+Math.cos(a)*3,v.z+Math.sin(a)*3,vi)}
+  });
+}
+function spawnUnit(kind,owner,x,z,vil){
+  const u={id:NID++,kind,owner,vil,x,z,face:Math.random()*6,path:[],task:null,carry:0,carryType:null,speed:kind==='native'?2:4.6,walk:0,wait:Math.random()*3};
+  u.mesh=new THREE.Mesh(unitGeo(u),MAT);u.mesh.castShadow=true;u.mesh.userData.unit=u;
+  if(kind==='settler'){u.cm=new THREE.Mesh(CARRY_GEO,CARRY_MAT.wood);u.cm.position.set(0,.9,-.4);u.cm.visible=false;u.mesh.add(u.cm)}
+  world.add(u.mesh);S.units.push(u);return u;
+}
+function makeBuilding(kind,owner,i0,j0,built){
+  const d=BLD[kind],s=d.size,x=(i0+s/2)*CELL-HALF,z=(j0+s/2)*CELL-HALF;
+  let y=0;for(let j=j0;j<=j0+s;j++)for(let i=i0;i<=i0+s;i++)y+=M.H[j*VN+i]/((s+1)*(s+1));
+  const b={id:NID++,kind,owner,i0,j0,size:s,x,z,y,half:s*CELL/2,built,progress:built?1:0,queue:[],qt:0,farmer:null};
+  b.mesh=new THREE.Mesh(bldGeo(kind,owner),MAT);b.mesh.position.set(x,Math.max(y,.2),z);b.mesh.castShadow=b.mesh.receiveShadow=true;b.mesh.userData.bld=b;
+  if(kind!=='farm')for(let j=j0;j<j0+s;j++)for(let i=i0;i<i0+s;i++)M.blocked[j*N+i]=1;
+  world.add(b.mesh);S.buildings.push(b);setBuildScale(b);
+  if(!built)for(const v of S.villages)if(dist(x,z,v.x,v.z)<TERR){
+    v.rel[owner]=Math.max(0,v.rel[owner]-15);
+    if(owner===0)toast(`The ${v.n.name} protest your building on their land. Standing −15.`,v.n.css);
+    if(v.ally===owner&&v.rel[owner]<50){v.ally=null;toast(`The ${v.n.name} have broken their alliance with ${CROWNS[owner].name}.`,v.n.css)}
+  }
+  M.exploredDirty=true;return b;
+}
+function setBuildScale(b){b.mesh.scale.y=b.built?1:.12+.88*b.progress}
+
+// ================= economy helpers =================
+const afford=(p,c)=>Object.entries(c).every(([k,v])=>p.res[k]>=v);
+const pay=(p,c)=>{for(const [k,v] of Object.entries(c))p.res[k]-=v};
+const costTxt=c=>Object.entries(c).map(([k,v])=>`${v} ${k}`).join(', ');
+const capOf=p=>Math.min(POP_MAX,S.buildings.reduce((s,b)=>s+(b.owner===p.id&&b.built&&BLD[b.kind].pop||0),0));
+const popOf=p=>S.units.reduce((s,u)=>s+(u.owner===p.id),0)+S.buildings.reduce((s,b)=>s+(b.owner===p.id?b.queue.length:0),0);
+function canPlace(kind,i0,j0){
+  const s=BLD[kind].size;if(!footOK(i0,j0,s,0))return false;
+  for(let j=j0;j<j0+s;j++)for(let i=i0;i<i0+s;i++){const a=M.nodesAt.get(i+','+j);if(a&&a.length)return false}
+  const x=(i0+s/2)*CELL-HALF,z=(j0+s/2)*CELL-HALF;
+  if(S.villages.some(v=>dist(x,z,v.x,v.z)<13))return false;
+  if(kind==='tc'&&S.buildings.some(b=>b.kind==='tc'&&dist(x,z,b.x,b.z)<34))return false;
+  return true;
+}
+function findNear(type,x,z,maxR){let best=null,bd=maxR*maxR;
+  for(const n of S.nodes){if(n.type!==type||n.amount<=0)continue;const d=(n.x-x)**2+(n.z-z)**2;if(d<bd){bd=d;best=n}}return best}
+function nearestDrop(u){let best=null,bd=1e18;
+  for(const b of S.buildings){if(b.owner!==u.owner||!b.built||!BLD[b.kind].drop)continue;const d=(b.x-u.x)**2+(b.z-u.z)**2;if(d<bd){bd=d;best=b}}return best}
+
+// ================= pathfinding =================
+const DIRS=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
+const gS=new Float32Array(N*N),came=new Int32Array(N*N),seen=new Uint32Array(N*N),closed=new Uint32Array(N*N);let gen=0;
+const HI=[],HF=[];
+function hpush(id,f){let n=HI.length;HI.push(id);HF.push(f);while(n>0){const p=(n-1)>>1;if(HF[p]<=f)break;HI[n]=HI[p];HF[n]=HF[p];n=p}HI[n]=id;HF[n]=f}
+function hpop(){const top=HI[0],li=HI.pop(),lf=HF.pop(),len=HI.length;if(len){let n=0;for(;;){let c=2*n+1;if(c>=len)break;if(c+1<len&&HF[c+1]<HF[c])c++;if(HF[c]>=lf)break;HI[n]=HI[c];HF[n]=HF[c];n=c}HI[n]=li;HF[n]=lf}return top}
+function astar(si,sj,ti,tj){
+  gen++;HI.length=0;HF.length=0;const s=sj*N+si,t=tj*N+ti;
+  const h=(i,j)=>{const dx=Math.abs(i-ti),dz=Math.abs(j-tj);return Math.max(dx,dz)+.414*Math.min(dx,dz)};
+  seen[s]=gen;gS[s]=0;came[s]=-1;hpush(s,h(si,sj));let it=0;
+  while(HI.length){const cur=hpop();if(cur===t)break;if(closed[cur]===gen)continue;closed[cur]=gen;if(++it>30000)return null;
+    const ci=cur%N,cj=cur/N|0;
+    for(const [dx,dz,c] of DIRS){const ni=ci+dx,nj=cj+dz;if(!passable(ni,nj))continue;
+      if(dx&&dz&&(!passable(ci+dx,cj)||!passable(ci,cj+dz)))continue;
+      const n=nj*N+ni;if(closed[n]===gen)continue;const g=gS[cur]+c;
+      if(seen[n]!==gen||g<gS[n]){seen[n]=gen;gS[n]=g;came[n]=cur;hpush(n,g+h(ni,nj))}}}
+  if(seen[t]!==gen)return null;
+  const out=[];for(let c=t;c!==-1;c=came[c])out.push(c);return out.reverse();
+}
+function nearestPassable(ti,tj,fx,fz){
+  for(let r=1;r<=10;r++){let best=null,bd=1e18;
+    for(let dj=-r;dj<=r;dj++)for(let di=-r;di<=r;di++){if(Math.max(Math.abs(di),Math.abs(dj))!==r)continue;const i=ti+di,j=tj+dj;if(!passable(i,j))continue;
+      const [x,z]=cellC(i,j),d=(x-fx)**2+(z-fz)**2;if(d<bd){bd=d;best=[i,j]}}
+    if(best)return best}
+  return null;
+}
+function los(a,b){const dx=b[0]-a[0],dz=b[1]-a[1],n=Math.ceil(Math.hypot(dx,dz)/(CELL*.4));
+  for(let k=1;k<=n;k++){const [i,j]=cellOf(a[0]+dx*k/n,a[1]+dz*k/n);if(!passable(i,j))return false}return true}
+function findPath(fx,fz,tx,tz){
+  const [si,sj]=cellOf(fx,fz);let [ti,tj]=cellOf(tx,tz),exact=true;
+  if(!passable(ti,tj)){exact=false;const r=nearestPassable(ti,tj,fx,fz);if(!r)return null;[ti,tj]=r}
+  if(si===ti&&sj===tj)return[exact?[tx,tz]:cellC(ti,tj)];
+  const cells=astar(si,sj,ti,tj);if(!cells)return null;
+  const pts=cells.map(c=>cellC(c%N,c/N|0));if(exact)pts[pts.length-1]=[tx,tz];
+  const out=[];let cur=[fx,fz],k=0;
+  while(k<pts.length-1){let far=k+1;for(let m=Math.min(pts.length-1,k+24);m>k+1;m--)if(los(cur,pts[m])){far=m;break}
+    out.push(pts[far]);cur=pts[far];k=far}
+  return out.length?out:[pts[pts.length-1]];
+}
+function goTo(u,x,z){u.path=findPath(u.x,u.z,x,z)||[]}
+function moveUnit(u,dt){
+  if(!u.path.length)return false;
+  const [tx,tz]=u.path[0],dx=tx-u.x,dz=tz-u.z,d=Math.hypot(dx,dz),st=u.speed*dt;
+  if(d<=st){u.x=tx;u.z=tz;u.path.shift()}else{u.x+=dx/d*st;u.z+=dz/d*st}
+  if(d>.01)u.face=Math.atan2(dx,dz);u.walk+=dt;return true;
+}
+const edgeDist=(u,b)=>Math.hypot(Math.max(Math.abs(u.x-b.x)-b.half,0),Math.max(Math.abs(u.z-b.z)-b.half,0));
+const nodePt=(u,n)=>{const a=u.id*2.4;return[n.x+Math.cos(a)*1.15,n.z+Math.sin(a)*1.15]};
+
+// ================= tasks =================
+function setTask(u,task){
+  if(u.task&&u.task.t==='farm'&&u.task.b.farmer===u)u.task.b.farmer=null;
+  u.task=task;u.path=[];
+  if(!task)return;
+  if(task.t==='gather'){task.ph='go';task.tries=0;goTo(u,...nodePt(u,task.n))}
+  else if(task.t==='build'){task.tries=0;goTo(u,task.b.x,task.b.z)}
+  else if(task.t==='farm'){task.b.farmer=u;task.ph='go';goTo(u,task.b.x+(Math.random()-.5)*3,task.b.z+(Math.random()-.5)*3)}
+  else if(task.t==='move')goTo(u,task.x,task.z);
+  else if(task.t==='drop'){goTo(u,task.b.x,task.b.z)}
+}
+function deposit(u){if(u.carry>0&&u.carryType){S.players[u.owner].res[u.carryType]+=Math.floor(u.carry+1e-6)}u.carry=0}
+function updSettler(u,dt){
+  const T=u.task;moveUnit(u,dt);
+  if(u.cm){u.cm.visible=u.carry>=1;if(u.carryType)u.cm.material=CARRY_MAT[u.carryType]}
+  if(!T)return;
+  if(T.t==='move'){if(!u.path.length)u.task=null;return}
+  if(T.t==='drop'){if(!S.buildings.includes(T.b)){u.task=null;return}if(edgeDist(u,T.b)<1.5){deposit(u);u.task=null}else if(!u.path.length){if(T.tries=(T.tries||0)+1,T.tries>3)u.task=null;else goTo(u,T.b.x,T.b.z)}return}
+  if(T.t==='build'){
+    const b=T.b;if(!S.buildings.includes(b)){u.task=null;return}
+    if(b.built){if(b.kind==='farm'&&!b.farmer)setTask(u,{t:'farm',b});else{const r=T.resume;u.task=null;if(r&&r.n&&r.n.amount>0)setTask(u,{t:'gather',n:r.n})}return}
+    if(edgeDist(u,b)<1.6){u.path=[];u.face=Math.atan2(b.x-u.x,b.z-u.z);u.work=(u.work||0)+dt;b.progress+=dt/BLD[b.kind].time;
+      if(b.progress>=1){b.progress=1;b.built=true;setBuildScale(b);M.exploredDirty=true;if(b.owner===0)toast(`${b.kind==='tc'?'Outpost':BLD[b.kind].name} completed.`)}else setBuildScale(b)}
+    else if(!u.path.length){if(++T.tries>4)u.task=null;else goTo(u,b.x,b.z)}
+    return;
+  }
+  if(T.t==='farm'){
+    const b=T.b;if(!S.buildings.includes(b)){setTask(u,null);return}
+    if(T.ph==='ret'){
+      if(!T.drop||!S.buildings.includes(T.drop)){T.drop=nearestDrop(u);if(!T.drop){setTask(u,null);return}goTo(u,T.drop.x,T.drop.z)}
+      if(edgeDist(u,T.drop)<1.5){deposit(u);T.ph='go';T.drop=null;goTo(u,b.x+(Math.random()-.5)*3,b.z+(Math.random()-.5)*3)}
+      else if(!u.path.length)goTo(u,T.drop.x,T.drop.z);
+      return}
+    if(T.ph==='go'){if(edgeDist(u,b)<.3&&!u.path.length)T.ph='work';else if(!u.path.length)goTo(u,b.x,b.z);return}
+    if(u.carryType!=='food'){u.carry=0;u.carryType='food'}
+    u.work=(u.work||0)+dt;u.carry+=FARM_RATE*dt;
+    if(u.carry>=CARRY){u.carry=CARRY;T.ph='ret';T.drop=nearestDrop(u);if(T.drop)goTo(u,T.drop.x,T.drop.z)}
+    return;
+  }
+  if(T.t==='gather'){
+    if(T.ph==='ret'){
+      if(!T.drop||!S.buildings.includes(T.drop)){T.drop=nearestDrop(u);if(!T.drop){u.task=null;return}goTo(u,T.drop.x,T.drop.z)}
+      if(edgeDist(u,T.drop)<1.5){deposit(u);T.drop=null;
+        if(T.n.amount<=0){const nn=findNear(T.n.type,u.x,u.z,30);if(!nn){u.task=null;return}T.n=nn}
+        T.ph='go';T.tries=0;goTo(u,...nodePt(u,T.n))}
+      else if(!u.path.length){if(++T.tries>5)u.task=null;else goTo(u,T.drop.x,T.drop.z)}
+      return}
+    if(T.n.amount<=0){const nn=findNear(T.n.type,u.x,u.z,30);
+      if(!nn){if(u.carry>=1){T.ph='ret';T.drop=null}else u.task=null;return}
+      T.n=nn;T.ph='go';T.tries=0;goTo(u,...nodePt(u,nn));return}
+    const dn=dist(u.x,u.z,T.n.x,T.n.z);
+    if(T.ph==='go'){
+      if(dn<1.9||(!u.path.length&&dn<CELL*2.3)){T.ph='work';u.path=[]}
+      else if(!u.path.length){if(++T.tries>4){u.task=null;return}goTo(u,...nodePt(u,T.n))}
+      return}
+    u.face=Math.atan2(T.n.x-u.x,T.n.z-u.z);u.work=(u.work||0)+dt;
+    if(u.carryType!==T.n.type){u.carry=0;u.carryType=T.n.type}
+    const amt=Math.min(GATHER[T.n.type]*dt,T.n.amount,CARRY-u.carry);u.carry+=amt;T.n.amount-=amt;
+    if(T.n.amount<=1e-6)killNode(T.n);
+    if(u.carry>=CARRY-1e-6||T.n.amount<=0&&u.carry>=1){T.ph='ret';T.drop=nearestDrop(u);T.tries=0;if(T.drop)goTo(u,T.drop.x,T.drop.z)}
+  }
+}
+function updNative(u,dt){
+  const v=S.villages[u.vil];
+  if(!moveUnit(u,dt)){u.wait-=dt;if(u.wait<=0){u.wait=2+Math.random()*5;const a=Math.random()*6.28,r=2+Math.random()*9;u.path=[[v.x+Math.cos(a)*r,v.z+Math.sin(a)*r]]}}
+}
+function trainSettler(b){const p=S.players[b.owner];
+  if(b.queue.length>=5)return'Queue is full.';if(popOf(p)>=capOf(p))return'Build more houses to raise your population limit.';
+  if(!afford(p,SETTLER.cost))return'Not enough food.';pay(p,SETTLER.cost);b.queue.push('settler');return null}
+function updBuilding(b,dt){
+  if(!b.built||!b.queue.length)return;b.qt+=dt;
+  if(b.qt>=SETTLER.time){b.qt=0;b.queue.shift();
+    const [i,j]=nearestPassable(...cellOf(b.x,b.z+b.half+1),b.x,b.z+b.half+3)||cellOf(b.x,b.z);const [x,z]=cellC(i,j);
+    const u=spawnUnit('settler',b.owner,x,z);
+    if(b.owner===0&&b.rally){const n=b.rally;if(n.amount>0)setTask(u,{t:'gather',n})}
+  }
+}
+
+// ================= AI crowns =================
+function aiBuild(p,kind,cx,cz,r0,r1,my){
+  if(!afford(p,BLD[kind].cost))return false;const s=BLD[kind].size;
+  for(let k=0;k<60;k++){const a=Math.random()*6.28,r=r0+Math.random()*(r1-r0);const [ci,cj]=cellOf(cx+Math.cos(a)*r,cz+Math.sin(a)*r);
+    const i0=ci-(s>>1),j0=cj-(s>>1);if(!canPlace(kind,i0,j0))continue;
+    if(kind!=='tc'&&S.villages.some(v=>dist(cx+Math.cos(a)*r,cz+Math.sin(a)*r,v.x,v.z)<TERR+3))continue;
+    const b=makeBuilding(kind,p.id,i0,j0,false);pay(p,BLD[kind].cost);
+    const ws=my.filter(u=>!(u.task&&u.task.t==='farm')).sort((a,c)=>dist(a.x,a.z,b.x,b.z)-dist(c.x,c.z,b.x,b.z)).slice(0,kind==='tc'?3:1);
+    for(const u of ws)setTask(u,{t:'build',b});return true}
+  return false;
+}
+function aiTick(p){
+  const my=S.units.filter(u=>u.owner===p.id),bs=S.buildings.filter(b=>b.owner===p.id),tcs=bs.filter(b=>b.kind==='tc'&&b.built);
+  if(!tcs.length)return;const home=tcs[0],cap=capOf(p);let pop=popOf(p);
+  for(const tc of tcs)if(!tc.queue.length&&pop<cap&&my.length<34&&p.res.food>=50){pay(p,SETTLER.cost);tc.queue.push('settler');pop++}
+  const pend=bs.some(b=>!b.built),cnt=k=>bs.filter(b=>b.kind===k).length;
+  if(!pend){
+    if(pop>=cap-2&&cap<POP_MAX)aiBuild(p,'house',home.x,home.z,7,20,my);
+    else if(my.length>=7&&cnt('farm')<Math.floor(my.length/5))aiBuild(p,'farm',home.x,home.z,9,20,my);
+    else if(my.length>=12&&cnt('store')<1){const n=findNear('wood',home.x,home.z,60);if(n)aiBuild(p,'store',n.x,n.z,4,9,my)}
+    else if(my.length>=18&&cnt('tc')<3&&afford(p,BLD.tc.cost)){const a=Math.atan2(-home.z,-home.x)+(Math.random()-.5)*1.6;aiBuild(p,'tc',home.x+Math.cos(a)*46,home.z+Math.sin(a)*46,0,14,my)}
+  }
+  for(const b of bs)if(b.kind==='farm'&&b.built&&!b.farmer){const u=my.find(u=>!u.task);if(u)setTask(u,{t:'farm',b})}
+  const want={food:.4,wood:.34,gold:.12,stone:.14},have={food:0,wood:0,gold:0,stone:0};
+  for(const u of my){if(u.task&&u.task.t==='gather')have[u.task.n.type]++;else if(u.task&&u.task.t==='farm')have.food++}
+  for(const u of my){if(u.task)continue;
+    let best='wood',bd=-1e9;for(const r of RES){const d=want[r]*my.length-have[r];if(d>bd){bd=d;best=r}}
+    const n=findNear(best,u.x,u.z,70)||findNear('wood',u.x,u.z,120);if(n){setTask(u,{t:'gather',n});have[n.type]++}}
+}
+function aiDiplomacy(p){
+  for(const v of S.villages){if(S.time>p.met&&!v.disc[p.id])v.disc[p.id]=true}
+  const vs=S.villages.filter(v=>v.disc[p.id]);if(!vs.length)return;
+  const v=vs[Math.random()*vs.length|0];
+  if(v.rel[p.id]>=75&&v.ally===null&&p.res.food>=150){p.res.food-=100;v.ally=p.id;toast(`${p.name} has formed an alliance with the ${v.n.name}.`,p.css)}
+  else if(v.rel[p.id]>=25&&p.res[v.n.wants]>=150){p.res[v.n.wants]-=50;p.res[v.n.sells]+=v.n.give;v.rel[p.id]=Math.min(100,v.rel[p.id]+4)}
+}
+
+// ================= simulation =================
+const SEASONS=['Spring','Summer','Autumn','Winter'];
+function sim(dt){
+  S.time+=dt;
+  for(const u of S.units){if(u.kind==='settler')updSettler(u,dt);else updNative(u,dt)}
+  for(const b of S.buildings)updBuilding(b,dt);
+  for(const v of S.villages)if(v.ally!==null)S.players[v.ally].res[v.n.sells]+=.25*dt;
+  for(const p of S.players)if(p.ai){p.aiT-=dt;if(p.aiT<=0){p.aiT=.8;aiTick(p)}p.tradeT-=dt;if(p.tradeT<=0){p.tradeT=22+Math.random()*16;aiDiplomacy(p)}}
+  S.supplyT-=dt;if(S.supplyT<=0){S.supplyT=200;for(const p of S.players){p.res.food+=100;p.res.wood+=100}toast('A supply ship from the Crown arrives: +100 food, +100 wood.')}
+  S.expT-=dt;if(S.expT<=0){S.expT=.4;explore()}
+}
+function explore(){
+  const reveal=(x,z,r)=>{const [ci,cj]=cellOf(x,z),rc=Math.ceil(r/CELL);
+    for(let dj=-rc;dj<=rc;dj++)for(let di=-rc;di<=rc;di++){const i=ci+di,j=cj+dj;if(!inb(i,j)||di*di+dj*dj>rc*rc)continue;const k=j*N+i;if(!M.explored[k]){M.explored[k]=1;M.exploredDirty=true}}};
+  for(const u of S.units)if(u.owner===0){reveal(u.x,u.z,16);
+    for(const v of S.villages)if(!v.disc[0]&&dist(u.x,u.z,v.x,v.z)<30){v.disc[0]=true;toast(`You have made contact with the ${v.n.name}, the ${v.n.title}. Click their village to trade.`,v.n.css)}}
+  for(const b of S.buildings)if(b.owner===0)reveal(b.x,b.z,22);
+}
+
+// ================= camera & input =================
+const cam={x:0,z:0,dist:260,yaw:.7,pitch:.95,tx:0,tz:0,tdist:260};
+const keys=new Set();
+function updateCamera(dt){
+  if(!S.running){cam.yaw+=dt*.05;cam.x=cam.z=0}
+  else{
+    const sp=cam.dist*1.1*dt,fx=-Math.sin(cam.yaw),fz=-Math.cos(cam.yaw),rx=-fz,rz=fx;
+    let mx=0,mz=0;
+    if(keys.has('w')||keys.has('arrowup')){mx+=fx;mz+=fz}if(keys.has('s')||keys.has('arrowdown')){mx-=fx;mz-=fz}
+    if(keys.has('d')||keys.has('arrowright')){mx+=rx;mz+=rz}if(keys.has('a')||keys.has('arrowleft')){mx-=rx;mz-=rz}
+    cam.x+=mx*sp;cam.z+=mz*sp;
+    if(keys.has('q'))cam.yaw-=dt*1.6;if(keys.has('e'))cam.yaw+=dt*1.6;
+  }
+  cam.dist+=(cam.tdist-cam.dist)*Math.min(1,dt*8);
+  cam.x=Math.max(-HALF,Math.min(HALF,cam.x));cam.z=Math.max(-HALF,Math.min(HALF,cam.z));
+  const gy=S&&S.running?groundY(cam.x,cam.z)*.6:0;
+  camera.position.set(cam.x+cam.dist*Math.cos(cam.pitch)*Math.sin(cam.yaw),gy+cam.dist*Math.sin(cam.pitch),cam.z+cam.dist*Math.cos(cam.pitch)*Math.cos(cam.yaw));
+  camera.lookAt(cam.x,gy,cam.z);
+  sun.position.set(cam.x+90,170,cam.z+60);sun.target.position.set(cam.x,0,cam.z);sun.target.updateMatrixWorld();
+}
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),V=new THREE.Vector3();
+function setRay(sx,sy){ndc.set(sx/innerWidth*2-1,-(sy/innerHeight)*2+1);ray.setFromCamera(ndc,camera)}
+function groundAt(sx,sy){
+  setRay(sx,sy);const o=ray.ray.origin,d=ray.ray.direction;let prev=0;
+  for(let t=1;t<1400;t+=1){const x=o.x+d.x*t,y=o.y+d.y*t,z=o.z+d.z*t;
+    if(y<=groundY(x,z)){let lo=prev,hi=t;for(let k=0;k<12;k++){const m=(lo+hi)/2;if(o.y+d.y*m<=groundY(o.x+d.x*m,o.z+d.z*m))hi=m;else lo=m}
+      return{x:o.x+d.x*hi,z:o.z+d.z*hi}}prev=t}
+  return null;
+}
+function screenOf(x,y,z){V.set(x,y,z).project(camera);return{x:(V.x+1)/2*innerWidth,y:(1-V.y)/2*innerHeight,ok:V.z<1}}
+function pick(sx,sy){
+  let best=null,bd=20*20;
+  for(const u of S.units){const s=screenOf(u.x,u.mesh.position.y+.8,u.z);if(!s.ok)continue;const d=(s.x-sx)**2+(s.y-sy)**2;if(d<bd){bd=d;best=u}}
+  if(best)return{t:'unit',o:best};
+  setRay(sx,sy);
+  const objs=[...S.buildings.map(b=>b.mesh),...S.villages.map(v=>v.mesh),...world.children.filter(o=>o.isInstancedMesh)];
+  const hit=ray.intersectObjects(objs,false)[0];
+  const g=groundAt(sx,sy);
+  if(hit){const o=hit.object;
+    if(o.userData.bld)return{t:'bld',o:o.userData.bld,g};
+    if(o.userData.vil)return{t:'vil',o:o.userData.vil,g};
+    if(o.isInstancedMesh&&hit.instanceId!=null){const n=o.userData.nodes[hit.instanceId];if(n&&n.amount>0)return{t:'node',o:n,g}}}
+  if(!g)return null;
+  for(const v of S.villages)if(dist(g.x,g.z,v.x,v.z)<8)return{t:'vil',o:v,g};
+  let bn=null,bnd=2.2;for(const n of S.nodes){if(n.amount<=0)continue;const d=dist(g.x,g.z,n.x,n.z);if(d<bnd){bnd=d;bn=n}}
+  if(bn)return{t:'node',o:bn,g};
+  return{t:'ground',g};
+}
+
+// ---------- selection ----------
+function clearSel(){for(const e of S.sel)if(e.ring){e.ring.parent.remove(e.ring);e.ring=null}S.sel=[];panelKey=''}
+function addSel(e){if(S.sel.includes(e))return;S.sel.push(e);
+  const r=new THREE.Mesh(RING_GEO,RING_MAT);
+  if(e.mesh&&e.kind&&BLD[e.kind]){r.scale.setScalar(e.half*1.25);r.position.y=.3}else if(e.n&&e.rel){r.scale.setScalar(11);r.position.y=.4}else r.position.y=.06;
+  if(e.im){r.position.set(e.x,heightAt(e.x,e.z)+.1,e.z);r.scale.setScalar(1.7);world.add(r)}else e.mesh.add(r);
+  e.ring=r;panelKey=''}
+function select(list,add){if(!add)clearSel();for(const e of list)addSel(e);renderPanel()}
+const mySettlers=()=>S.sel.filter(e=>e.kind==='settler'&&e.owner===0);
+
+function command(p){
+  const us=mySettlers();if(!us.length||!p)return false;
+  if(p.t==='node'){for(const u of us)setTask(u,{t:'gather',n:p.o});ping(p.o.x,p.o.z,0xfff2a0);return true}
+  if(p.t==='bld'&&p.o.owner===0){const b=p.o;
+    if(!b.built){for(const u of us){const r=u.task&&u.task.t==='gather'?u.task:null;setTask(u,{t:'build',b,resume:r})}}
+    else if(b.kind==='farm'){setTask(us[0],{t:'farm',b});}
+    else if(BLD[b.kind].drop){for(const u of us)setTask(u,{t:'drop',b})}
+    ping(b.x,b.z,0xffffff);return true}
+  if(p.t==='vil'){for(const u of us)setTask(u,{t:'move',x:p.o.x+(Math.random()-.5)*4,z:p.o.z+12});ping(p.o.x,p.o.z,p.o.n.color);return true}
+  if(p.g){us.forEach((u,k)=>{const a=k*2.4,r=Math.sqrt(k)*1.3;setTask(u,{t:'move',x:p.g.x+Math.cos(a)*r,z:p.g.z+Math.sin(a)*r})});ping(p.g.x,p.g.z,0x9fe0ff);return true}
+  return false;
+}
+const pings=[];
+function ping(x,z,color){const m=new THREE.Mesh(RING_GEO,new THREE.MeshBasicMaterial({color,transparent:true,depthWrite:false}));m.position.set(x,groundY(x,z)+.15,z);world.add(m);pings.push({m,t:0})}
+
+// ---------- placement ----------
+let ghost=null;
+function startPlacing(kind){
+  const p=S.players[0];if(!afford(p,BLD[kind].cost)){toast(`Not enough resources for a ${BLD[kind].name.toLowerCase()} (${costTxt(BLD[kind].cost)}).`);return}
+  cancelPlacing();S.placing={kind,i0:0,j0:0,ok:false};
+  ghost=new THREE.Mesh(bldGeo(kind,0),new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,transparent:true,opacity:.6,emissive:0x00ff00,emissiveIntensity:.25}));
+  ghost.visible=false;world.add(ghost);hint(`Click to place the ${BLD[kind].name.toLowerCase()}. Right-click or Esc to cancel.`);
+}
+function cancelPlacing(){if(ghost){world.remove(ghost);ghost.geometry.dispose();ghost=null}if(S)S.placing=null;hint('')}
+function movePlacing(sx,sy){
+  const g=groundAt(sx,sy);if(!g||!ghost)return;const pl=S.placing,s=BLD[pl.kind].size,[ci,cj]=cellOf(g.x,g.z);
+  pl.i0=ci-(s>>1);pl.j0=cj-(s>>1);pl.ok=canPlace(pl.kind,pl.i0,pl.j0);
+  const x=(pl.i0+s/2)*CELL-HALF,z=(pl.j0+s/2)*CELL-HALF;ghost.position.set(x,Math.max(heightAt(x,z),.2),z);ghost.visible=true;
+  ghost.material.emissive.set(pl.ok?0x30ff40:0xff2020);
+}
+function confirmPlacing(shift){
+  const pl=S.placing,p=S.players[0];if(!pl||!pl.ok)return;
+  if(!afford(p,BLD[pl.kind].cost)){toast('Not enough resources.');cancelPlacing();return}
+  pay(p,BLD[pl.kind].cost);const b=makeBuilding(pl.kind,0,pl.i0,pl.j0,false);
+  for(const u of mySettlers()){const r=u.task&&u.task.t==='gather'?u.task:null;setTask(u,{t:'build',b,resume:r})}
+  if(!shift||!afford(p,BLD[pl.kind].cost))cancelPlacing();
+}
+
+// ---------- pointer ----------
+const P={id:null,btn:0,sx:0,sy:0,x:0,y:0,drag:false,touches:new Map(),pinch:0,lastTap:0};
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('pointerdown',e=>{
+  if(!S||!S.running)return;canvas.setPointerCapture(e.pointerId);
+  if(e.pointerType==='touch'){P.touches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(P.touches.size===2){const [a,b]=[...P.touches.values()];P.pinch=Math.hypot(a.x-b.x,a.y-b.y);P.drag=true}}
+  P.id=e.pointerId;P.btn=e.button;P.sx=P.x=e.clientX;P.sy=P.y=e.clientY;P.drag=P.touches.size>1;P.type=e.pointerType;
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!S||!S.running)return;
+  if(S.placing&&e.pointerType!=='touch')movePlacing(e.clientX,e.clientY);
+  if(e.pointerType==='touch'&&P.touches.has(e.pointerId)){
+    const prev=P.touches.get(e.pointerId);P.touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(P.touches.size===2){const [a,b]=[...P.touches.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(P.pinch)cam.tdist=Math.max(25,Math.min(300,cam.tdist*P.pinch/d));P.pinch=d;return}
+    if(Math.hypot(e.clientX-P.sx,e.clientY-P.sy)>10)P.drag=true;
+    if(P.drag&&!S.placing)panBy(e.clientX-prev.x,e.clientY-prev.y);
+    if(S.placing)movePlacing(e.clientX,e.clientY);
+    return}
+  if(P.id!==e.pointerId){return}
+  const dx=e.clientX-P.x,dy=e.clientY-P.y;P.x=e.clientX;P.y=e.clientY;
+  if(Math.hypot(P.x-P.sx,P.y-P.sy)>6)P.drag=true;
+  if(!P.drag)return;
+  if(P.btn===2){cam.yaw-=dx*.006}
+  else if(P.btn===1){panBy(dx,dy)}
+  else if(P.btn===0&&!S.placing){const b=$('#selbox');b.style.display='block';
+    b.style.left=Math.min(P.sx,P.x)+'px';b.style.top=Math.min(P.sy,P.y)+'px';b.style.width=Math.abs(P.x-P.sx)+'px';b.style.height=Math.abs(P.y-P.sy)+'px'}
+});
+const endPtr=e=>{
+  if(!S||!S.running)return;
+  if(e.pointerType==='touch'){const wasDrag=P.drag;P.touches.delete(e.pointerId);if(P.touches.size)return;P.pinch=0;
+    if(!wasDrag&&e.type==='pointerup')tap(e.clientX,e.clientY,true);P.drag=false;P.id=null;return}
+  if(P.id!==e.pointerId)return;P.id=null;$('#selbox').style.display='none';
+  if(e.type!=='pointerup')return;
+  if(P.btn===0){
+    if(S.placing){confirmPlacing(e.shiftKey);return}
+    if(P.drag){const x0=Math.min(P.sx,P.x),x1=Math.max(P.sx,P.x),y0=Math.min(P.sy,P.y),y1=Math.max(P.sy,P.y);
+      const us=S.units.filter(u=>u.owner===0&&(s=>s.ok&&s.x>=x0&&s.x<=x1&&s.y>=y0&&s.y<=y1)(screenOf(u.x,u.mesh.position.y+.8,u.z)));
+      select(us,e.shiftKey)}
+    else tap(e.clientX,e.clientY,false,e.shiftKey)}
+  else if(P.btn===2&&!P.drag){if(S.placing){cancelPlacing();return}command(pick(e.clientX,e.clientY))}
+  P.drag=false;
+};
+canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercancel',endPtr);
+function tap(sx,sy,touch,shift){
+  if(S.placing){if(touch){movePlacing(sx,sy);if(S.placing.ok)confirmPlacing(false);else toast('You cannot build there.')}else confirmPlacing(shift);return}
+  const p=pick(sx,sy);
+  if(touch&&mySettlers().length&&p&&!(p.t==='unit'&&p.o.owner===0)){command(p);return}
+  if(!p||p.t==='ground'){clearSel();renderPanel();return}
+  if(p.t==='unit'){if(shift&&p.o.owner===0&&mySettlers().length){addSel(p.o);renderPanel();return}select([p.o])}
+  else if(p.t==='bld'||p.t==='vil'||p.t==='node')select([p.o]);
+}
+function panBy(dx,dy){const k=cam.dist/innerHeight*1.25,fx=-Math.sin(cam.yaw),fz=-Math.cos(cam.yaw),rx=Math.cos(cam.yaw),rz=-Math.sin(cam.yaw);
+  cam.x+=(-dx*rx+dy*fx)*k;cam.z+=(-dx*rz+dy*fz)*k}
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(!S||!S.running)return;cam.tdist=Math.max(25,Math.min(300,cam.tdist*Math.exp(e.deltaY*.0012)))},{passive:false});
+$('#zin').onclick=()=>cam.tdist=Math.max(25,cam.tdist*.75);$('#zout').onclick=()=>cam.tdist=Math.min(300,cam.tdist/.75);
+
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();
+  if(!S||!S.running){if(k==='enter')begin();return}
+  keys.add(k);
+  if(k==='escape'){if(S.placing)cancelPlacing();else{clearSel();renderPanel()}}
+  if(k===' '){e.preventDefault();const tc=S.players[0].tc;if(tc){cam.x=tc.x;cam.z=tc.z}}
+  if(k==='p')togglePause();
+  if(k==='.')nextIdle();
+  if(mySettlers().length)for(const [kind,d] of Object.entries(BLD))if(d.key===k)startPlacing(kind);
+  if(k==='t'){const b=S.sel.find(e=>e.kind==='tc'&&e.owner===0&&e.built);if(b){const err=trainSettler(b);if(err)toast(err);renderPanel()}}
+});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+addEventListener('blur',()=>keys.clear());
+
+// ================= HUD =================
+function toast(text,color){const d=document.createElement('div');d.textContent=text;if(color)d.style.borderLeftColor=color;
+  const L=$('#log');L.prepend(d);while(L.children.length>5)L.lastChild.remove();setTimeout(()=>{d.style.opacity=0;setTimeout(()=>d.remove(),700)},7000)}
+function hint(t){const h=$('#hint');h.textContent=t;h.hidden=!t}
+function togglePause(){S.paused=!S.paused;$('#pause').textContent=S.paused?'Resume':'Pause';hint(S.paused?'Paused':'')}
+function nextIdle(){const idle=S.units.filter(u=>u.owner===0&&u.kind==='settler'&&!u.task);if(!idle.length)return;
+  const u=idle[S.idleIdx++%idle.length];select([u]);cam.x=u.x;cam.z=u.z}
+$('#idle').onclick=nextIdle;$('#pause').onclick=togglePause;
+$('#helpb').onclick=()=>{const h=$('#help');h.style.display=h.style.display==='block'?'none':'block'};
+const standing=r=>r<25?'Hostile':r<50?'Wary':r<75?'Friendly':'Trusted';
+let panelKey='';
+function renderPanel(){
+  const el=$('#panel');if(!S.sel.length){el.hidden=true;panelKey='';return}
+  const e=S.sel[0],p0=S.players[0];let h='',key='';
+  const btn=(act,label,sub,dis)=>`<button data-act="${act}"${dis?' disabled':''}>${label}${sub?`<small>${sub}</small>`:''}</button>`;
+  if(e.kind==='settler'||e.kind==='native'){
+    if(e.kind==='native'){const v=S.villages[e.vil];h=`<h3>${esc(v.n.name)} villager</h3><p>${esc(v.n.title)}</p>`;key='n'+e.id}
+    else if(e.owner!==0){h=`<h3>${esc(CROWNS[e.owner].name)} settler</h3><p>A rival colonist.</p>`;key='r'+e.id}
+    else{const us=mySettlers(),busy=us.filter(u=>u.task).length;
+      key='s'+us.length+'|'+RES.map(r=>p0.res[r]>=0).join()+Object.values(BLD).map(d=>afford(p0,d.cost)).join();
+      h=`<h3>${us.length===1?'Settler':us.length+' settlers'}</h3><p id="ptask"></p><div class="acts">`+
+        Object.entries(BLD).map(([k,d])=>btn('build:'+k,`${d.key}. ${d.name}`,costTxt(d.cost),!afford(p0,d.cost))).join('')+btn('stop','Stop','')+`</div>`}
+  }else if(e.kind&&BLD[e.kind]){
+    const d=BLD[e.kind],own=e.owner===0;key='b'+e.id+e.built+own+(e.kind==='tc'?afford(p0,SETTLER.cost):'');
+    h=`<h3>${esc(e.kind==='tc'?(S.players[e.owner].tc===e?'Town Center':'Outpost'):d.name)}</h3><p>${own?'':esc(CROWNS[e.owner].name)+' · '}${e.built?(e.kind==='farm'?'Food grows here while a settler works it.':d.desc||'Trains settlers. Drop-off for all goods.'):'Under construction'}</p>`;
+    h+=`<div class="bar"><b id="pbar" style="width:0"></b></div><p id="ptxt"></p>`;
+    if(own&&e.built&&e.kind==='tc')h+=`<div class="acts">${btn('train','T. Train settler',costTxt(SETTLER.cost),!afford(p0,SETTLER.cost))}</div>`;
+  }else if(e.rel){
+    const v=e,n=v.n;key='v'+S.villages.indexOf(v)+v.disc[0]+v.ally+v.rel[0]+Object.values(p0.res).map(x=>x>=50).join()+(p0.res.food>=100);
+    if(!v.disc[0])h=`<h3>Unknown village</h3><p>Send a settler closer to make contact.</p>`;
+    else{const r=v.rel[0];
+      h=`<h3>The ${esc(n.name)}</h3><p>${esc(n.title)}. ${esc(n.about)}</p>
+      <div class="row"><span>Your standing: <b>${standing(r)}</b></span><span>${Math.round(r)}/100</span></div><div class="bar"><b style="width:${r}%;background:${n.css}"></b></div>
+      <p>They offer <b>${n.give} ${n.sells}</b> for <b>50 ${n.wants}</b>. ${v.ally===null?'They have no ally yet.':v.ally===0?'<b>Allied with you</b>: they send 15 '+n.sells+' a minute.':'Allied with <b>'+esc(CROWNS[v.ally].name)+'</b>.'}</p>
+      <div class="acts">${btn('trade',`Trade`,`50 ${n.wants} → ${n.give} ${n.sells}`,r<25||p0.res[n.wants]<50)}${btn('gift','Gift','50 gold, +10 standing',p0.res.gold<50)}${btn('ally','Propose alliance','100 food, needs Trusted',v.ally!==null||r<75||p0.res.food<100)}</div>
+      <p style="margin-top:8px">${S.players.slice(1).map(p=>`<span class="dot" style="background:${p.css}"></span>${esc(p.name)} ${standing(v.rel[p.id])}`).join(' &nbsp; ')}</p>`}
+  }else if(e.im){key='node'+e.id;h=`<h3>${e.type==='wood'?'Tree':e.type==='food'?'Berry bush':e.type==='stone'?'Stone':'Gold vein'}</h3><p>${RNAME[e.type]} remaining: <b id="pamt"></b></p>`}
+  key+='|'+S.sel.length;
+  if(key!==panelKey){panelKey=key;el.innerHTML=`<button class="x" data-act="close" aria-label="Close">×</button>`+h;el.hidden=false}
+  // live values
+  const pt=$('#ptask');if(pt){const us=mySettlers(),c={};for(const u of us){const t=u.task?(u.task.t==='gather'?'gathering '+u.task.n.type:u.task.t==='build'?'building':u.task.t==='farm'?'farming':u.task.t==='move'?'moving':'returning'):'idle';c[t]=(c[t]||0)+1}
+    pt.textContent=Object.entries(c).map(([k,v])=>us.length>1?`${v} ${k}`:k[0].toUpperCase()+k.slice(1)).join(', ')+(us.length===1&&us[0].carry>=1?` · carrying ${Math.floor(us[0].carry)} ${us[0].carryType}`:'')}
+  const pb=$('#pbar');if(pb){if(!e.built){pb.style.width=(e.progress*100)+'%';$('#ptxt').textContent=Math.floor(e.progress*100)+'% built'}
+    else if(e.queue&&e.queue.length){pb.style.width=(e.qt/SETTLER.time*100)+'%';$('#ptxt').textContent=`Training settler · ${e.queue.length} in queue`}
+    else{pb.style.width='0';$('#ptxt').textContent=e.kind==='tc'?`Population ${popOf(p0)}/${capOf(p0)}`:e.kind==='farm'?(e.farmer?'Worked by a settler':'No farmer. Right-click it with a settler.'):''}}
+  const pa=$('#pamt');if(pa)pa.textContent=Math.ceil(e.amount);
+}
+$('#panel').addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;const a=b.dataset.act,p0=S.players[0],e=S.sel[0];
+  if(a==='close'){clearSel();renderPanel();return}
+  if(a.startsWith('build:'))startPlacing(a.slice(6));
+  if(a==='stop')for(const u of mySettlers())setTask(u,null);
+  if(a==='train'){const err=trainSettler(e);if(err)toast(err)}
+  if(a==='trade'){const n=e.n;if(p0.res[n.wants]>=50&&e.rel[0]>=25){p0.res[n.wants]-=50;p0.res[n.sells]+=n.give;e.rel[0]=Math.min(100,e.rel[0]+4);toast(`Traded 50 ${n.wants} for ${n.give} ${n.sells} with the ${n.name}.`,n.css)}}
+  if(a==='gift'&&p0.res.gold>=50){p0.res.gold-=50;e.rel[0]=Math.min(100,e.rel[0]+10);toast(`The ${e.n.name} accept your gift.`,e.n.css)}
+  if(a==='ally'&&e.ally===null&&e.rel[0]>=75&&p0.res.food>=100){p0.res.food-=100;e.ally=0;toast(`The ${e.n.name} are now your allies.`,e.n.css)}
+  panelKey='';renderPanel();
+});
+function updateHUD(){
+  const p=S.players[0];for(const r of RES)$('#r-'+r).textContent=Math.floor(p.res[r]);
+  $('#r-pop').textContent=`${popOf(p)}/${capOf(p)}`;
+  $('#r-date').textContent=`${SEASONS[Math.floor(S.time/60)%4]} ${1532+Math.floor(S.time/240)}`;
+  $('#r-idle').textContent=S.units.filter(u=>u.owner===0&&u.kind==='settler'&&!u.task).length;
+  const score=pl=>Math.round(popOf(pl)*10+S.buildings.filter(b=>b.owner===pl.id&&b.built).length*15+RES.reduce((s,r)=>s+pl.res[r],0)/20+S.villages.filter(v=>v.ally===pl.id).length*100);
+  $('#rivals').innerHTML='<h4>Crowns</h4>'+[...S.players].sort((a,b)=>score(b)-score(a)).map(pl=>`<div class="row"><span><span class="dot" style="background:${pl.css}"></span>${esc(pl.name)}${pl.id===0?' (you)':''}</span><span>${popOf(pl)} pop · ${score(pl)}</span></div>`).join('');
+  renderPanel();
+}
+
+// ================= minimap =================
+const mini=$('#mini'),mctx=mini.getContext('2d'),mbase=document.createElement('canvas');mbase.width=mbase.height=N;
+const TCOL=['#2c7fa8','#e8d59c','#7cb24a','#3f6e2a','#99945c','#8f8a84'];
+function drawMinimapBase(){
+  const c=mbase.getContext('2d'),img=c.createImageData(N,N),col=new THREE.Color();
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,t=M.type[k];col.set(TCOL[t]);
+    if(t===T_WATER){const h=(M.HN[j*VN+i]);col.lerp(new THREE.Color('#1b5a73'),Math.min(1,(SEA-h)*4))}
+    if(S.running&&!M.explored[k])col.set('#13211d');
+    img.data[k*4]=col.r*255;img.data[k*4+1]=col.g*255;img.data[k*4+2]=col.b*255;img.data[k*4+3]=255}
+  c.putImageData(img,0,0);M.exploredDirty=false;
+}
+function drawMinimap(){
+  if(M.exploredDirty)drawMinimapBase();
+  mctx.imageSmoothingEnabled=false;mctx.drawImage(mbase,0,0);
+  const toM=(x,z)=>[(x+HALF)/CELL,(z+HALF)/CELL],vis=(x,z)=>{const [i,j]=cellOf(x,z);return inb(i,j)&&M.explored[j*N+i]};
+  for(const v of S.villages)if(vis(v.x,v.z)){const [x,z]=toM(v.x,v.z);mctx.strokeStyle=v.n.css;mctx.lineWidth=1;mctx.beginPath();mctx.arc(x,z,TERR/CELL,0,7);mctx.stroke();mctx.fillStyle=v.n.css;mctx.fillRect(x-2,z-2,4,4)}
+  for(const b of S.buildings)if(b.owner===0||vis(b.x,b.z)){const [x,z]=toM(b.x,b.z);mctx.fillStyle=CROWNS[b.owner].css;mctx.fillRect(x-b.size/2,z-b.size/2,b.size,b.size)}
+  for(const u of S.units)if(u.kind==='settler'&&(u.owner===0||vis(u.x,u.z))){const [x,z]=toM(u.x,u.z);mctx.fillStyle=u.owner===0?'#fff':CROWNS[u.owner].css;mctx.fillRect(x-.75,z-.75,1.5,1.5)}
+  // view frustum on the sea-level plane
+  const pts=[[0,0],[innerWidth,0],[innerWidth,innerHeight],[0,innerHeight]].map(([sx,sy])=>{setRay(sx,sy);const o=ray.ray.origin,d=ray.ray.direction;const t=d.y<-.01?-o.y/d.y:2000;return toM(o.x+d.x*Math.min(t,2000),o.z+d.z*Math.min(t,2000))});
+  mctx.strokeStyle='rgba(255,255,255,.9)';mctx.lineWidth=.8;mctx.beginPath();pts.forEach(([x,z],k)=>k?mctx.lineTo(x,z):mctx.moveTo(x,z));mctx.closePath();mctx.stroke();
+}
+function miniJump(e){const r=mini.getBoundingClientRect();cam.x=(e.clientX-r.left)/r.width*W-HALF;cam.z=(e.clientY-r.top)/r.height*W-HALF}
+let mmDown=false;
+mini.addEventListener('pointerdown',e=>{mmDown=true;mini.setPointerCapture(e.pointerId);miniJump(e)});
+mini.addEventListener('pointermove',e=>{if(mmDown)miniJump(e)});
+mini.addEventListener('pointerup',()=>mmDown=false);
+
+// ================= start screen =================
+const words=['Verdant','Coral','Ember','Misty','Golden','Serpent','Thunder','Pearl','Cinder','Saffron','Jade','Storm'];
+const words2=['Bay','Isle','Reach','Cay','Shoal','Haven','Key','Atoll'];
+const randSeed=()=>words[Math.random()*words.length|0]+' '+words2[Math.random()*words2.length|0]+' '+(Math.random()*900+100|0);
+$('#crownlist').innerHTML=CROWNS.map((c,i)=>`<span><span class="dot" style="background:${c.css}"></span>${esc(c.name)}${i===0?' (you)':''}</span>`).join('');
+function regen(seed){$('#seed').value=seed;clearSelSafe();newGame(seed)}
+function clearSelSafe(){if(S){cancelPlacing();S.sel=[]}}
+$('#reroll').onclick=()=>regen(randSeed());
+$('#seed').addEventListener('keydown',e=>{if(e.key==='Enter'){regen($('#seed').value.trim()||randSeed())}});
+$('#seed').addEventListener('change',()=>{const v=$('#seed').value.trim();if(v&&v!==M.seed)regen(v)});
+function begin(){
+  if(S.running)return;S.running=true;$('#start').hidden=true;
+  for(const id of ['#top','#rivals','#mm','#zoom'])$(id).hidden=false;
+  const tc=S.players[0].tc;cam.x=tc.x;cam.z=tc.z;cam.tdist=cam.dist=70;cam.yaw=Math.atan2(tc.x,tc.z);
+  explore();drawMinimapBase();updateHUD();
+  toast('Your expedition has landed. Select your settlers and set them to work.','#d4473c');
+  hint('Drag a box around your settlers, then right-click a tree, berry bush, stone or gold.');setTimeout(()=>{if(!S.placing&&!S.paused)hint('')},12000);
+}
+$('#begin').onclick=begin;
+
+// ================= main loop =================
+let last=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);const dt=Math.min((now-last)/1000,.1);last=now;const t=now/1000;
+  if(S){
+    if(S.running&&!S.paused)for(let k=0;k<(S.speed||1);k++)sim(dt);
+    // visuals
+    for(const u of S.units){const moving=u.path.length>0,working=u.task&&u.task.ph==='work'||u.task&&u.task.t==='build'&&!moving;
+      u.mesh.position.set(u.x,groundY(u.x,u.z)+(moving?Math.abs(Math.sin(u.walk*11))*.12:0),u.z);u.mesh.rotation.y=u.face;
+      u.mesh.rotation.x=working&&!S.paused?Math.sin(t*9+u.id)*.12:0}
+    S.ships.forEach((s,k)=>{s.position.y=Math.sin(t*1.2+k)*.25-.2;s.rotation.z=Math.sin(t*.9+k)*.04});
+    for(let k=pings.length-1;k>=0;k--){const p=pings[k];p.t+=dt;p.m.scale.setScalar(1+p.t*3);p.m.material.opacity=1-p.t/.6;if(p.t>.6){world.remove(p.m);p.m.material.dispose();pings.splice(k,1)}}
+    if(S.running){S.hudT-=dt;if(S.hudT<=0){S.hudT=.25;updateHUD()}S.mmT-=dt;if(S.mmT<=0){S.mmT=.2;drawMinimap()}}
+  }
+  // waves
+  const a=waterGeo.attributes.position.array;
+  for(let i=0;i<a.length;i+=3){const x=waterBase[i],z=waterBase[i+2];a[i+1]=Math.sin(x*.045+t*.9)*.28+Math.cos(z*.06+t*1.2)*.22-.15}
+  waterGeo.attributes.position.needsUpdate=true;
+  updateCamera(dt);
+  renderer.render(scene,camera);
+}
+regen(randSeed());
+requestAnimationFrame(frame);
+window.__game={get S(){return S},get M(){return M},cam,begin,pick,command,select,startPlacing};
+}
+</script>
+</body>
+</html>
